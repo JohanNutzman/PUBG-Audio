@@ -1,0 +1,203 @@
+PUBG AUDIO PRESETS  (Equalizer APO + ReaComp, Sennheiser PC 360 on Realtek "Speakers")
+=====================================================================================
+
+Developer and agent guide: AGENTS.md
+
+ONE SETUP: PUBG-Audio.cmd
+-------------------------
+PUBG-Audio.cmd (in this folder) is the only thing you run, on this PC and on any other:
+  - Double-click it: opens the panel. It first compares the installed presets/panel with the
+    copies inside it and rewrites any that are newer, edited or missing (no admin needed).
+    The launcher shows setup and preset status and closes after 5 seconds or when you press
+    a key. The panel checks the audio output after it opens and shows any warnings there.
+  - On a PC without Equalizer APO / ReaComp it installs them first (official downloads,
+    SHA-256 checked, admin asked once), then opens the Device Selector: tick the headset, OK,
+    restart Windows. To share it, send just this one file.
+  - From a terminal:  PUBG-Audio.cmd devices    reopen the Device Selector
+                      PUBG-Audio.cmd uninstall  remove the presets, restore the earlier config.txt
+  - A downloaded copy shows "Windows protected your PC" once: More info > Run anyway.
+
+
+VERIFIED ON THE LIVE AUDIO PATH (2026-11-22)
+--------------------------------------------
+Test tones played through "Speakers" and recorded via loopback:
+  - Preamp -12 dB      -> measured -11.8 dB
+  - T2 (strong comp), -30 dBFS tone -> +8.8 dB  (offline prediction +8.6)
+  - T2 (strong comp), -6 dBFS tone  -> -9.1 dBFS (offline prediction -8.7)
+No other leveler/loudness processing is active (Loudness Equalization is off in
+Realtek Audio Console). Keep it off. Do NOT tick "Disable all enhancements" /
+turn off "Audio enhancements" - that also disables Equalizer APO.
+
+
+SWITCHING PRESETS (1 = start here)
+-------
+The processed presets are loudness-matched to Bypass and end with a -1 dBFS limiter.
+Chain: headset correction -> game EQ and/or compressor -> match gain -> limiter.
+TGLTN EQ: 120/400/800/2k +8 dB, 4k-16k +10 dB (deep bass and 250 Hz untouched).
+Compressor (your old Peace ReaComp): -34.5 dB, 3:1, 1/25 ms, knee 10, +12 wet, stereo-linked;
+3 ms lookahead = 3 ms extra latency. Hover a panel button for its full description.
+
+  0  Bypass               reference, nothing (no headset correction either)
+  1  TGLTN Balanced       RECOMMENDED. Compressor ignores bass below 150 Hz, so explosions
+                          and vehicles don't push footsteps down. Best all-round.
+  2  TGLTN Max Footsteps  1 with the compressor starting at -40 dB: most lift for distant
+                          footsteps, but also lifts wind/rain/ambience the most.
+  3  TGLTN Classic        compressor without bass filter: strongest lift for quiet
+                          footsteps, but bass and explosions pull footsteps down with them.
+
+  4  DoveSonic Footsteps  The published six-band EQ with the final limiter.
+  5  DoveSonic Balanced   Preset 4's EQ with preset 1's bass-filtered compressor.
+  6  Kredozzz EQ          Published graphic EQ with a broad 2-6 kHz boost and a treble taper.
+
+  7  Peak Tamer           Former T6. High-threshold compression for loud peaks.
+  8  Bass Trim            Gentle -3 dB low shelf at 120 Hz for vehicle and explosion rumble.
+
+  DoveSonic EQ source: https://dovesonic.com/guides/pubg-audio-settings-eq-guide
+  Kredozzz EQ source: https://www.youtube.com/watch?v=Lxzs0OpIZ_w
+  Presets 4-8 are available for direct selection and as optional blind-test entries.
+  Their starting gains were matched on the synthetic test signal with headset correction off,
+  using offline EQ and ReaComp.
+  Display numbers follow the panel order. Saved selections and the PowerShell -Preset option
+  use stable IDs from presets.json. For example, panel item 5 DoveSonic Balanced has ID 7.
+  Earlier TGLTN numbering: ID 1 was old 3 (bass filter), ID 2 was old 4 (max footsteps), ID 3 was old 2.
+
+  Hidden presets (generated in presets\ here, not installed): T1-T5 and T7-T10.
+  To bring one back: add its id to $PanelIds in tools\build_presets.ps1, run it,
+  double-click PUBG-Audio.cmd.
+
+HEADSET CORRECTION
+------------------
+Panel button "Headset: ..." opens a picker with all AutoEq profiles (about 8,850 headphones,
+including many gaming headsets). Search, pick, "Use selected". It downloads that model's
+correction from AutoEq on GitHub into headset.txt; all processed presets use it at once. "No correction"
+removes it. USB/Bluetooth headsets are suggested automatically when the name matches; analog
+headsets (like the PC 360 on the Realtek jack) can't be detected - search for them by name.
+  - The Sennheiser PC 360 itself has no AutoEq profile; the closest is "Sennheiser GAME ONE".
+  - AutoEq's own preamp is left out on purpose: measured, it made presets 1.4-3.5 dB quieter
+    and cost 2-3 dB of footstep lift. Without it every tested headset stayed within ~1 dB
+    of the matched loudness. The limiter still keeps peaks under -1 dBFS.
+  - AutoEq aims for neutral (music) sound: it evens out the headset's own peaks and dips so
+    the TGLTN EQ sounds about the same on any headset. It doesn't add footstep lift itself.
+  - The pick stays when PUBG-Audio.cmd updates the presets.
+
+Presets 1-3 offline measurements (synthetic PUBG-like test signal through Equalizer APO;
+dB relative to Bypass; no headset correction):
+
+  Preset                 Footsteps(quiet)  Footsteps-vs-gunshot  Gunshot  Peak dBFS
+  1 TGLTN Balanced           +17.6             +17.1               +0.4     -1.0
+  2 TGLTN Max Footsteps      +17.2             +17.0               +0.2     -1.0
+  3 TGLTN Classic            +19.0             +18.3               +0.7     -1.0
+Distant footsteps (-40 dBFS) vs Bypass:  1 +22.6   2 +24.2   3 +23.9
+During vehicle/explosion rumble:         1  +5.2   2  +4.6   3  +4.6
+Heavy compression lifts steady background (wind, rain, ambience) by the same amount,
+so footsteps get louder but not clearer relative to a constant background.
+These are numbers, not listening results. Real PUBG audio differs. Your ears decide.
+EDITING (always in this project folder, never in Program Files)
+-------
+The installed folder is a copy: PUBG-Audio.cmd overwrites it with what the project builds.
+- Presets: edit the $presets table in tools\build_presets.ps1, then run this from the project folder:
+    .\tools\build_presets.ps1
+  It writes presets\ and rebuilds PUBG-Audio.cmd. Double-click PUBG-Audio.cmd to install.
+- Re-measure loudness-match gains from the project folder (rewrites tools\match_gains.json, presets\, PUBG-Audio.cmd):
+    .\tools\measure_presets.ps1 -Calibrate
+  (calibrates with no headset correction: presets\headset.txt must say "none")
+  Both reporting and calibration temporarily replace the live config.txt while rendering.
+  Close the panel and other config editors before running either mode. The script restores
+  config.txt in its finally block.
+- Panel: edit src\PUBG-Audio.ps1, then run tools\build_portable.ps1 (or build_presets.ps1).
+- Installer/launcher logic: tools\portable_template.cmd, then tools\build_portable.ps1.
+- ReaComp raw values: Thresh = linear gain (0.0188365 = -34.5 dB), Ratio = (ratio-1)/99,
+  Attack = ms/500, Release = ms/5000, Knee = dB/24 (also in tools\build_presets.ps1).
+- To try settings by ear first: panel > Tools > Equalizer APO Configuration Editor, open a preset,
+  use the VST plugin's "Open panel" for ReaComp's GUI and meter. Copy what you like back into
+  build_presets.ps1 - the next launch of PUBG-Audio.cmd overwrites edits made in Program Files.
+
+RESTORING NORMAL AUDIO
+----------------------
+- No added processing: preset 0 (panel button "0 Bypass").
+- Your old Peace setup: preset 3 Classic + headset "Sennheiser PC37X" (same filters).
+  The original files are in src\previous-setup-20261122\ (config.txt + peace.txt).
+- Equalizer APO fully off: panel > Tools > Equalizer APO Device Selector, untick "Speakers",
+  reboot (needs admin). Or: PUBG-Audio.cmd devices.
+
+FILES
+-----
+  This project (source of truth):
+    PUBG-Audio.cmd                 installer + launcher (built; don't edit)
+    src\PUBG-Audio.ps1             panel
+    src\previous-setup-20261122\   old config (its ReaComp line = compressor of presets 1-3)
+    presets\                       generated presets (panel + hidden)
+    tools\                         build_presets, build_portable, measure_presets, template
+    backup\                        config folder copy from before Peace was uninstalled
+  Installed copy:   C:\Program Files\EqualizerAPO\config\PUBG\  (+ version.txt = build id)
+  Active selection: C:\Program Files\EqualizerAPO\config\config.txt
+  Blind test results: C:\Program Files\EqualizerAPO\config\PUBG\blind\  (one CSV per test)
+
+TOOLS MENU (panel > "Tools...")
+-------------------------------
+  Equalizer APO Configuration Editor   look at / try out presets (edits are overwritten by
+                                       the next PUBG-Audio.cmd launch; saving config.txt there makes the
+                                       panel show "Custom" - click a preset to fix it)
+  Equalizer APO Device Selector (admin)  tick your headset if presets stop working after a
+                                       headset change or driver update, then restart Windows
+  Windows Sound                        classic Sound panel: default device, Enhancements tab
+  Folder: config\PUBG                  installed presets, headset.txt, panel files
+  Folder: config\PUBG\blind            blind test results (CSV per test)
+
+HEALTH CHECK (orange bar at the top of the panel)
+-------------------------------------------------
+The panel checks the audio setup shortly after it opens and every 3 seconds thereafter. When it
+finds a problem, it shows a warning with a Fix button.
+  Sound goes to <device>, which Equalizer APO is not on   Windows (or a game) switched output,
+      e.g. to the HyperX Quadcast or the monitor. Switch back to the headset, or tick that
+      device in the Device Selector and restart.            Fix: open Device Selector
+  Equalizer APO was added to <device> after Windows started   it works only after a restart.
+                                                            Fix: restart Windows... (asks first)
+  Audio enhancements are off for <device>   that also bypasses Equalizer APO.
+                                                            Fix: open Windows Sound
+  ReaComp / the active preset file / headset.txt is missing  Fix: run PUBG-Audio.cmd (repairs)
+"Restart pending" works from a note of which outputs had Equalizer APO when Windows started
+(PUBG\health.json, renewed every boot): clicking OK in the Device Selector without a change does
+not trigger it. Not detectable: Realtek's Loudness Equalization (keep it off by hand).
+
+THINGS TO KNOW
+--------------
+- Processing applies to the whole "Speakers" device: Discord, Spotify etc. are affected too.
+- Peace was uninstalled 2026-12-20; the panel replaces it.
+- In PUBG: use stereo headphones output with HRTF enabled.
+
+TEST PROTOCOL
+-------------
+1. Close music/video/Discord while comparing (everything on the device is processed).
+2. Fix PUBG master volume, Windows volume and the PC 360 volume wheel. Don't touch them
+   during a session. (The compressor's behaviour depends on the in-game level.)
+3. Training mode: same spot, a friend/bot walking the same route, same weapons.
+4. Blind: panel "Blind test..." (see BLIND TEST below), rate each sample 1-5.
+5. Do it on two different days before deciding.
+
+BLIND TEST
+----------
+Panel "Blind test..." opens its own window (the main panel waits until it closes).
+  Settings (remembered): which presets take part (1-3 checked on first use),
+    time per sample (10 s - 10 min, default 2 min), rounds (each preset once per round),
+    voice at each switch + volume, hotkeys + modifier, what to play after the test.
+  Order: balanced shuffle - every preset equally often, never the same one twice in a row.
+  Each switch: config.txt only says "BLIND sample N" and plays a copy of the preset
+    (_blind_active.txt), so nothing on screen gives it away. The voice says "Sample N".
+  Rate with the 1-5 buttons (they rate the sample selected in the list, so you can fix an
+    earlier one) and add a note if you like. Pause, Skip, "Stop and reveal".
+  Hotkeys (default Ctrl+Alt; only registered while a test runs, released when it ends,
+  so they never clash with game binds in normal play):
+    F1-F5 rate the current sample    F9 pause/resume    F10 skip
+    F12 say status (sample, time left, rating)
+  If another program already uses a combo, the window lists it in orange: pick another
+  modifier (Ctrl+Shift or Ctrl+Alt+Shift).
+  Results: average and all ratings per preset (best first), then every sample. Saved as
+  blind\blind_test_<date>_<time>.csv (also when you close the window mid-test).
+  "All results" (settings and results screens) combines every saved test: per preset the
+  number of tests, ratings, average and range (lowest-highest), best first; below it the
+  list of tests with each one's best preset. Untick a test to leave it out (e.g. a bad
+  session). Presets are matched by name; one no longer in the panel shows "(removed)".
+  Afterwards it switches back to the preset you had (or the one picked in settings).
+  In PUBG, Ctrl = walk and Alt = free look, so the combo makes you walk/free-look for a
+  moment - harmless in training mode. The game never sees the F-key itself.

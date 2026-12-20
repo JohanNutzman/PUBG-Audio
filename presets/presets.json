@@ -1,0 +1,65 @@
+﻿[
+    {
+        "Id":  "0",
+        "Number":  0,
+        "File":  "P0_Bypass.txt",
+        "Title":  "Bypass",
+        "Desc":  "Reference: no EQ, no compression, no gain."
+    },
+    {
+        "Id":  "1",
+        "Number":  1,
+        "File":  "P1_TGLTN_Balanced.txt",
+        "Title":  "TGLTN Balanced",
+        "Desc":  "Recommended. TGLTN EQ + compressor that ignores bass below 150 Hz: footsteps lifted ~18 dB, explosions and vehicles do not push them down."
+    },
+    {
+        "Id":  "2",
+        "Number":  2,
+        "File":  "P2_TGLTN_Max_Footsteps.txt",
+        "Title":  "TGLTN Max Footsteps",
+        "Desc":  "Balanced, but the compressor starts at -40 dB: most lift for distant footsteps, and also for background noise (wind, rain)."
+    },
+    {
+        "Id":  "3",
+        "Number":  3,
+        "File":  "P3_TGLTN_Classic.txt",
+        "Title":  "TGLTN Classic",
+        "Desc":  "TGLTN EQ + compressor without a bass filter: most lift for quiet footsteps, but bass and explosions also turn footsteps down."
+    },
+    {
+        "Id":  "4",
+        "Number":  4,
+        "File":  "P4_DoveSonic_Footsteps.txt",
+        "Title":  "DoveSonic Footsteps",
+        "Desc":  "Published DoveSonic six-band EQ with narrow boosts for footstep detail. No compressor besides the final limiter."
+    },
+    {
+        "Id":  "7",
+        "Number":  5,
+        "File":  "P7_DoveSonic_Balanced.txt",
+        "Title":  "DoveSonic Balanced",
+        "Desc":  "The DoveSonic six-band EQ with the same bass-filtered compressor as TGLTN Balanced."
+    },
+    {
+        "Id":  "8",
+        "Number":  6,
+        "File":  "P8_Kredozzz_EQ.txt",
+        "Title":  "Kredozzz EQ",
+        "Desc":  "Published Kredozzz graphic EQ: reduced low mids, broad 2-6 kHz boost and tapered upper treble. Final limiter only."
+    },
+    {
+        "Id":  "5",
+        "Number":  7,
+        "File":  "P5_Peak_Tamer.txt",
+        "Title":  "Peak Tamer",
+        "Desc":  "High-threshold compression for loud peaks. No game EQ. Based on the former T6 preset."
+    },
+    {
+        "Id":  "6",
+        "Number":  8,
+        "File":  "P6_Bass_Trim.txt",
+        "Title":  "Bass Trim",
+        "Desc":  "Gentle -3 dB low shelf at 120 Hz to reduce rumble. No compressor besides the final limiter."
+    }
+]

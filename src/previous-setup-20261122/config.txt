@@ -1,0 +1,3 @@
+Include: peace.txt
+# VSTPlugin: Library LoudMax64.dll Thresh 0.334091 Output 0.465909 "Fader Link" 0 "ISP Detection" 0 "Large GUI" 0
+VSTPlugin: Library reacomp-standalone.dll Attack 0.002 Hipass 0 Thresh 0.0188365 Release 0.005 Ratio 0.020202 Pre-comp 0.012 resvd 0 Lowpass 1 SignIn 0 AudIn 0 Dry 3.16228e-08 Wet 3.98107 PreviewF 0 AutoMkUp 0 "RMS size" 0.005 Knee 0.416667 AutoRel 0 ClsAttk 1 AntiAls 0.0769231

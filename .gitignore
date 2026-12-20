@@ -1,0 +1,3 @@
+# Installation snapshots and historical local copies are kept in the backup ZIP.
+/backup/
+/tools/match_gains.json.bak-before-renumber
