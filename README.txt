@@ -1,32 +1,38 @@
-PUBG AUDIO PRESETS  (Equalizer APO + ReaComp, Sennheiser PC 360 on Realtek "Speakers")
-=====================================================================================
+PUBG AUDIO PRESETS (Equalizer APO + ReaComp)
+==========================================
+
+Use the presets with any Windows playback device that supports Equalizer APO.
+Choose the output you listen on, whether it's headphones, a headset, or speakers.
+A fresh install has no headset correction. You can add one in the panel.
 
 Developer and agent guide: AGENTS.md
 
 ONE SETUP: PUBG-Audio.cmd
 -------------------------
-PUBG-Audio.cmd (in this folder) is the only thing you run, on this PC and on any other:
+Run PUBG-Audio.cmd from this folder to install or open the panel.
   - Double-click it: opens the panel. It first compares the installed presets/panel with the
     copies inside it and rewrites any that are newer, edited or missing (no admin needed).
     The launcher shows setup and preset status and closes after 5 seconds or when you press
     a key. The panel checks the audio output after it opens and shows any warnings there.
-  - On a PC without Equalizer APO / ReaComp it installs them first (official downloads,
-    SHA-256 checked, admin asked once), then opens the Device Selector: tick the headset, OK,
-    restart Windows. To share it, send just this one file.
+  - The launcher installs Equalizer APO and ReaComp if needed (official downloads,
+    SHA-256 checked, admin asked once). If Equalizer APO is newly installed or has no
+    playback device selected, setup opens the Device Selector. Tick the output you use,
+    click OK, and restart Windows. To share it, send just this one file.
   - From a terminal:  PUBG-Audio.cmd devices    reopen the Device Selector
                       PUBG-Audio.cmd uninstall  remove the presets, restore the earlier config.txt
   - A downloaded copy shows "Windows protected your PC" once: More info > Run anyway.
 
 
-VERIFIED ON THE LIVE AUDIO PATH (2026-11-22)
---------------------------------------------
-Test tones played through "Speakers" and recorded via loopback:
+ORIGINAL PLAYBACK TEST (2026-11-22)
+-----------------------------------
+The original setup used a Sennheiser PC 360 headset on the Realtek "Speakers" output.
+Test tones were played through that output and recorded via loopback:
   - Preamp -12 dB      -> measured -11.8 dB
   - T2 (strong comp), -30 dBFS tone -> +8.8 dB  (offline prediction +8.6)
   - T2 (strong comp), -6 dBFS tone  -> -9.1 dBFS (offline prediction -8.7)
-No other leveler/loudness processing is active (Loudness Equalization is off in
-Realtek Audio Console). Keep it off. Do NOT tick "Disable all enhancements" /
-turn off "Audio enhancements" - that also disables Equalizer APO.
+Loudness Equalization was off during the test. On your own output, leave any separate
+loudness leveling off when comparing presets. Keep Windows audio enhancements enabled
+for that output so Equalizer APO can run.
 
 
 SWITCHING PRESETS (1 = start here)
@@ -34,8 +40,9 @@ SWITCHING PRESETS (1 = start here)
 The processed presets are loudness-matched to Bypass and end with a -1 dBFS limiter.
 Chain: headset correction -> game EQ and/or compressor -> match gain -> limiter.
 TGLTN EQ: 120/400/800/2k +8 dB, 4k-16k +10 dB (deep bass and 250 Hz untouched).
-Compressor (your old Peace ReaComp): -34.5 dB, 3:1, 1/25 ms, knee 10, +12 wet, stereo-linked;
-3 ms lookahead = 3 ms extra latency. Hover a panel button for its full description.
+Compressor (based on the original Peace ReaComp settings): -34.5 dB, 3:1, 1/25 ms,
+knee 10, +12 wet, stereo-linked, with 3 ms of lookahead latency.
+Hover a panel button for its full description.
 
   0  Bypass               reference, nothing (no headset correction either)
   1  TGLTN Balanced       RECOMMENDED. Compressor ignores bass below 150 Hz, so explosions
@@ -67,12 +74,12 @@ Compressor (your old Peace ReaComp): -34.5 dB, 3:1, 1/25 ms, knee 10, +12 wet, s
 
 HEADSET CORRECTION
 ------------------
-Panel button "Headset: ..." opens a picker with all AutoEq profiles (about 8,850 headphones,
-including many gaming headsets). Search, pick, "Use selected". It downloads that model's
-correction from AutoEq on GitHub into headset.txt; all processed presets use it at once. "No correction"
-removes it. USB/Bluetooth headsets are suggested automatically when the name matches; analog
-headsets (like the PC 360 on the Realtek jack) can't be detected - search for them by name.
-  - The Sennheiser PC 360 itself has no AutoEq profile; the closest is "Sennheiser GAME ONE".
+Panel button "Headset: ..." opens the AutoEq profile picker. Search for your model, pick
+a profile, and click "Use selected". The panel downloads the correction into headset.txt.
+The selection is shared by all processed presets and stays selected when you change
+playback devices. Choose "No correction" to clear it or if your model isn't listed.
+The picker can suggest search terms from USB or Bluetooth device names. For an analog
+headset plugged into a sound card, search by model name manually.
   - AutoEq's own preamp is left out on purpose: measured, it made presets 1.4-3.5 dB quieter
     and cost 2-3 dB of footstep lift. Without it every tested headset stayed within ~1 dB
     of the matched loudness. The limiter still keeps peaks under -1 dBFS.
@@ -100,10 +107,16 @@ The installed folder is a copy: PUBG-Audio.cmd overwrites it with what the proje
   It writes presets\ and rebuilds PUBG-Audio.cmd. Double-click PUBG-Audio.cmd to install.
 - Re-measure loudness-match gains from the project folder (rewrites tools\match_gains.json, presets\, PUBG-Audio.cmd):
     .\tools\measure_presets.ps1 -Calibrate
-  (calibrates with no headset correction: presets\headset.txt must say "none")
+  The script finds Equalizer APO and its config folder from the Windows registry.
+  It uses Benchmark.exe's default file output, so there's no playback device to configure.
+  For calibration, presets\headset.txt must say "none".
   Both reporting and calibration temporarily replace the live config.txt while rendering.
-  Close the panel and other config editors before running either mode. The script restores
-  config.txt in its finally block.
+  Close the panel and other config editors, and run only one measurement at a time.
+  Each run keeps its WAVs and config-before-measurement.txt in its own pubg-measure-* folder
+  under your Windows temp directory. The script prints the recovery path before changing
+  the live config and restores it when the run ends, including after a render error.
+  If the run is forcibly stopped or restoration fails, copy that recovery file over the
+  live config.txt path shown in the same message.
 - Panel: edit src\PUBG-Audio.ps1, then run tools\build_portable.ps1 (or build_presets.ps1).
 - Installer/launcher logic: tools\portable_template.cmd, then tools\build_portable.ps1.
 - ReaComp raw values: Thresh = linear gain (0.0188365 = -34.5 dB), Ratio = (ratio-1)/99,
@@ -115,10 +128,10 @@ The installed folder is a copy: PUBG-Audio.cmd overwrites it with what the proje
 RESTORING NORMAL AUDIO
 ----------------------
 - No added processing: preset 0 (panel button "0 Bypass").
-- Your old Peace setup: preset 3 Classic + headset "Sennheiser PC37X" (same filters).
-  The original files are in src\previous-setup-20261122\ (config.txt + peace.txt).
-- Equalizer APO fully off: panel > Tools > Equalizer APO Device Selector, untick "Speakers",
-  reboot (needs admin). Or: PUBG-Audio.cmd devices.
+- To disable Equalizer APO on an output, open panel > Tools > Equalizer APO Device Selector
+  (or run PUBG-Audio.cmd devices), untick that output, and restart Windows.
+- To restore the Equalizer APO config saved before PUBG Audio setup, run PUBG-Audio.cmd uninstall.
+  The original project's Peace configuration is archived in src\previous-setup-20261122\.
 
 FILES
 -----
@@ -138,8 +151,8 @@ TOOLS MENU (panel > "Tools...")
   Equalizer APO Configuration Editor   look at / try out presets (edits are overwritten by
                                        the next PUBG-Audio.cmd launch; saving config.txt there makes the
                                        panel show "Custom" - click a preset to fix it)
-  Equalizer APO Device Selector (admin)  tick your headset if presets stop working after a
-                                       headset change or driver update, then restart Windows
+  Equalizer APO Device Selector (admin)  enable Equalizer APO for your playback device,
+                                       then restart Windows
   Windows Sound                        classic Sound panel: default device, Enhancements tab
   Folder: config\PUBG                  installed presets, headset.txt, panel files
   Folder: config\PUBG\blind            blind test results (CSV per test)
@@ -148,9 +161,9 @@ HEALTH CHECK (orange bar at the top of the panel)
 -------------------------------------------------
 The panel checks the audio setup shortly after it opens and every 3 seconds thereafter. When it
 finds a problem, it shows a warning with a Fix button.
-  Sound goes to <device>, which Equalizer APO is not on   Windows (or a game) switched output,
-      e.g. to the HyperX Quadcast or the monitor. Switch back to the headset, or tick that
-      device in the Device Selector and restart.            Fix: open Device Selector
+  Sound goes to <device>, which Equalizer APO is not on   Switch Windows back to an output
+      with Equalizer APO, or tick the device you want in the Device Selector and restart.
+                                                            Fix: open Device Selector
   Equalizer APO was added to <device> after Windows started   it works only after a restart.
                                                             Fix: restart Windows... (asks first)
   Audio enhancements are off for <device>   that also bypasses Equalizer APO.
@@ -158,19 +171,18 @@ finds a problem, it shows a warning with a Fix button.
   ReaComp / the active preset file / headset.txt is missing  Fix: run PUBG-Audio.cmd (repairs)
 "Restart pending" works from a note of which outputs had Equalizer APO when Windows started
 (PUBG\health.json, renewed every boot): clicking OK in the Device Selector without a change does
-not trigger it. Not detectable: Realtek's Loudness Equalization (keep it off by hand).
+not trigger it. Check any separate loudness leveling in your audio driver's settings.
 
 THINGS TO KNOW
 --------------
-- Processing applies to the whole "Speakers" device: Discord, Spotify etc. are affected too.
-- Peace was uninstalled 2026-12-20; the panel replaces it.
+- Processing applies to all apps playing through an output with Equalizer APO enabled.
 - In PUBG: use stereo headphones output with HRTF enabled.
 
 TEST PROTOCOL
 -------------
 1. Close music/video/Discord while comparing (everything on the device is processed).
-2. Fix PUBG master volume, Windows volume and the PC 360 volume wheel. Don't touch them
-   during a session. (The compressor's behaviour depends on the in-game level.)
+2. Keep PUBG master volume, Windows volume, and any physical volume control on your
+   headset or speakers steady during a session. The compressor depends on the in-game level.
 3. Training mode: same spot, a friend/bot walking the same route, same weapons.
 4. Blind: panel "Blind test..." (see BLIND TEST below), rate each sample 1-5.
 5. Do it on two different days before deciding.

@@ -58,4 +58,8 @@ Expect Bypass on first launch and the preset 2 marker and include after the pane
 
 ## Measure and calibrate
 
-`measure_presets.ps1` targets the installation and endpoint GUID hard-coded in that script. Even a reporting run temporarily rewrites live `config.txt` and restores it in `finally`. Check those paths and the intended endpoint, and close the panel and other config writers before running it. For calibration, start with `# Headset correction: none` in `presets/headset.txt`. `-Calibrate` rewrites gains and rebuilds presets and the launcher. When reporting measurements, name the benchmark signal or the playback endpoint used.
+`measure_presets.ps1` reads `InstallPath` and `ConfigPath` from the 64-bit registry key `HKLM:\SOFTWARE\EqualizerAPO`. It looks for `Benchmark.exe` in the install directory and uses the install directory's `config` subfolder when `ConfigPath` is absent. It renders WAV files with Benchmark.exe's default device context and requires no Windows playback endpoint.
+
+Even a reporting run temporarily rewrites live `config.txt`. Close the panel and other config writers and run only one measurement at a time. Each run keeps its WAVs and a byte-for-byte backup named `config-before-measurement.txt` in a unique `pubg-measure-*` directory under the Windows temp directory. The script prints both paths before changing the live config and restores the original from the backup in `finally`. If the process is forcibly stopped or restoration fails, copy the backup over the live `config.txt` using the printed paths.
+
+For calibration, start with `# Headset correction: none` in `presets/headset.txt`. `-Calibrate` rewrites gains and rebuilds presets and the launcher. When reporting measurements, name the benchmark signal or, for a separate live test, the playback endpoint used.

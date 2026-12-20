@@ -3,36 +3,58 @@
   engine (Benchmark.exe, same config parser + VST host as the live audio path), then:
     - computes loudness-match gains so every preset is as loud as Bypass (-Calibrate)
     - prints a comparison table (footsteps / gunshots / ILD / peak vs Bypass)
-  NOTE: temporarily rewrites config.txt (live audio follows it); restores it at the end.
+  NOTE: temporarily rewrites live config.txt. Saves a recovery copy in each run's temp folder.
 #>
 param([switch]$Calibrate, [int]$Passes = 3)
 $ErrorActionPreference = 'Stop'
 $inv = [Globalization.CultureInfo]::InvariantCulture
 $tools = $PSScriptRoot
-$cfg = 'C:\Program Files\EqualizerAPO\config'
+
+# Read the x64 installation even when launched from a 32-bit PowerShell process.
+$registry = [Microsoft.Win32.RegistryKey]::OpenBaseKey('LocalMachine', 'Registry64')
+$apoKey = $null
+try {
+    $apoKey = $registry.OpenSubKey('SOFTWARE\EqualizerAPO')
+    if (-not $apoKey) { throw 'Equalizer APO installation not found in HKLM:\SOFTWARE\EqualizerAPO.' }
+    $installDir = $apoKey.GetValue('InstallPath')
+    $configDir = $apoKey.GetValue('ConfigPath')
+}
+finally {
+    if ($apoKey) { $apoKey.Dispose() }
+    $registry.Dispose()
+}
+if (-not $installDir) { throw 'Equalizer APO registry entry is missing InstallPath.' }
+if (-not $configDir) { $configDir = Join-Path $installDir 'config' }
+$bench = Join-Path $installDir 'Benchmark.exe'
+$configFile = Join-Path $configDir 'config.txt'
+if (-not (Test-Path -LiteralPath $bench -PathType Leaf)) { throw "Equalizer APO Benchmark.exe not found at '$bench'." }
+if (-not (Test-Path -LiteralPath $configFile -PathType Leaf)) { throw "Equalizer APO config.txt not found at '$configFile'." }
+
 $presetDir = Join-Path (Split-Path $tools) 'presets'   # build_presets.ps1 output; rendered by absolute path
-$bench = 'C:\Program Files\EqualizerAPO\Benchmark.exe'
-$guid = '{62e94a23-62f5-4384-8a7c-7e5ce7ab1e36}'
-$work = Join-Path $env:TEMP 'pubg_measure'; New-Item -ItemType Directory -Force $work | Out-Null
+$work = Join-Path ([IO.Path]::GetTempPath()) ('pubg-measure-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $work | Out-Null
 if (-not ('AudioTools' -as [type])) { Add-Type -Path (Join-Path $tools 'AudioTools.cs') }
 $test = Join-Path $work 'test.wav'
 [AudioTools]::Generate($test)
 
-$origConfig = [IO.File]::ReadAllText("$cfg\config.txt")
 $enc = New-Object Text.UTF8Encoding($false)
 
 function Render($file) {
-    [IO.File]::WriteAllText("$cfg\config.txt", "Include: $presetDir\$file`r`n", $enc)
+    [IO.File]::WriteAllText($configFile, "Include: $presetDir\$file`r`n", $enc)
     $out = Join-Path $work ($file -replace '\.txt$', '.wav')
     if (Test-Path $out) { Remove-Item $out }
-    & $bench -i $test -o $out --guid $guid --nopause | Out-Null
+    & $bench -i $test -o $out --nopause | Out-Null
     if (-not (Test-Path $out)) { throw "Benchmark produced no output for $file" }
     return [AudioTools]::Analyze($out)
 }
 
 $gainsFile = Join-Path $tools 'match_gains.json'
+$index = Get-Content "$presetDir\presets.json" -Raw | ConvertFrom-Json
+$recoveryFile = Join-Path $work 'config-before-measurement.txt'
+[IO.File]::Copy($configFile, $recoveryFile)
+Write-Host "Saved a recovery copy of '$configFile' to '$recoveryFile'."
+
 try {
-    $index = Get-Content "$presetDir\presets.json" -Raw | ConvertFrom-Json
     if ($Calibrate) {
         # Keep existing gains for presets not being calibrated (only presets in presets.json are rendered).
         $gains = @{}
@@ -73,5 +95,10 @@ try {
     $rows | Format-Table -AutoSize | Out-String -Width 220
 }
 finally {
-    [IO.File]::WriteAllText("$cfg\config.txt", $origConfig, $enc)
+    try {
+        [IO.File]::Copy($recoveryFile, $configFile, $true)
+    }
+    catch {
+        throw "Could not restore '$configFile'. Copy '$recoveryFile' over it to recover. $($_.Exception.Message)"
+    }
 }
