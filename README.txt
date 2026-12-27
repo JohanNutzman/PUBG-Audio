@@ -35,6 +35,16 @@ loudness leveling off when comparing presets. Keep Windows audio enhancements en
 for that output so Equalizer APO can run.
 
 
+UPDATES (v1.0.2 and later)
+--------------------------
+When the panel opens it asks GitHub for the latest release. If there is a newer one, the version
+at the bottom right becomes an "Update to v..." button. It shows what is new and asks first. Then it
+downloads PUBG-Audio.cmd, checks its SHA-256 against GitHub, replaces your copy and reopens the
+panel. The active preset and headset correction are kept. If anything fails, your copy stays as it was.
+  - Untick "Check for updates" in the panel to stop contacting GitHub.
+  - In a git project folder the button opens the release page instead of replacing the file.
+
+
 SWITCHING PRESETS (1 = start here)
 -------
 The processed presets are loudness-matched to Bypass and end with a -1 dBFS limiter.
@@ -122,7 +132,8 @@ The installed folder is a copy: PUBG-Audio.cmd overwrites it with what the proje
   live config.txt path shown in the same message.
 - Panel: edit src\PUBG-Audio.ps1, then run tools\build_portable.ps1 (or build_presets.ps1).
 - Version shown at the bottom right of the panel (hover for the build ID): $AppVersion in
-  src\PUBG-Audio.ps1. Raise it for each GitHub release.
+  src\PUBG-Audio.ps1. Raise it for each GitHub release. The update check needs the release tag
+  vX.Y.Z to match it and PUBG-Audio.cmd attached under exactly that name.
 - Installer/launcher logic: tools\portable_template.cmd, then tools\build_portable.ps1.
 - ReaComp raw values: Thresh = linear gain (0.0188365 = -34.5 dB), Ratio = (ratio-1)/99,
   Attack = ms/500, Release = ms/5000, Knee = dB/24 (also in tools\build_presets.ps1).
