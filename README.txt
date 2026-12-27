@@ -121,6 +121,8 @@ The installed folder is a copy: PUBG-Audio.cmd overwrites it with what the proje
   If the run is forcibly stopped or restoration fails, copy that recovery file over the
   live config.txt path shown in the same message.
 - Panel: edit src\PUBG-Audio.ps1, then run tools\build_portable.ps1 (or build_presets.ps1).
+- Version shown at the bottom right of the panel (hover for the build ID): $AppVersion in
+  src\PUBG-Audio.ps1. Raise it for each GitHub release.
 - Installer/launcher logic: tools\portable_template.cmd, then tools\build_portable.ps1.
 - ReaComp raw values: Thresh = linear gain (0.0188365 = -34.5 dB), Ratio = (ratio-1)/99,
   Attack = ms/500, Release = ms/5000, Knee = dB/24 (also in tools\build_presets.ps1).

@@ -18,6 +18,7 @@
 #>
 param([string]$Preset, [switch]$Announce, [switch]$Quiet, [switch]$Health)
 $ErrorActionPreference = 'Stop'
+$AppVersion = '1.0.1'                               # shown in the panel; match the GitHub release tag
 $Dir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $ConfigDir = Split-Path -Parent $Dir
 $ApoDir = Split-Path $ConfigDir                     # Equalizer APO install folder
@@ -742,9 +743,16 @@ $form.Controls.Add($divider)
 $y += 8
 
 $chkTop = New-Object Windows.Forms.CheckBox
-$chkTop.Text = 'Always on top'; $chkTop.Location = "$margin,$y"; $chkTop.Size = "$BtnW,24"; $chkTop.ForeColor = $dim
+$chkTop.Text = 'Always on top'; $chkTop.Location = "$margin,$y"; $chkTop.Size = "$($BtnW - 80),24"; $chkTop.ForeColor = $dim
 $chkTop.Add_CheckedChanged({ $form.TopMost = $chkTop.Checked })
 $form.Controls.Add($chkTop)
+$lblVersion = New-Object Windows.Forms.Label
+$lblVersion.Text = "v$AppVersion"; $lblVersion.TextAlign = 'MiddleRight'; $lblVersion.ForeColor = $dim
+$lblVersion.Location = "$($margin + $BtnW - 80),$y"; $lblVersion.Size = '80,24'
+# version.txt holds the build ID of the launcher that installed these files.
+$build = try { (Get-Content (Join-Path $Dir 'version.txt') -TotalCount 1).Trim() } catch { 'unknown' }
+$tips.SetToolTip($lblVersion, "PUBG Audio $AppVersion, build $build")
+$form.Controls.Add($lblVersion)
 $y += 24
 $chkBypass = New-Object Windows.Forms.CheckBox
 $chkBypass.Text = 'Bypass when panel closes'; $chkBypass.Location = "$margin,$y"; $chkBypass.Size = "$BtnW,24"; $chkBypass.ForeColor = $dim
