@@ -18,7 +18,7 @@
 #>
 param([string]$Preset, [switch]$Announce, [switch]$Quiet, [switch]$Health)
 $ErrorActionPreference = 'Stop'
-$AppVersion = '1.0.2'                               # shown in the panel; match the GitHub release tag
+$AppVersion = '1.0.3'                               # shown in the panel and launcher; match the GitHub release tag
 $Dir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $ConfigDir = Split-Path -Parent $Dir
 $ApoDir = Split-Path $ConfigDir                     # Equalizer APO install folder

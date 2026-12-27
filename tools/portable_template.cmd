@@ -7,7 +7,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$t = [IO.File]::Read
 exit /b %errorlevel%
 #>
 <#
-  PUBG Audio presets - installer and launcher in one file (build __BUILD_ID__)
+  PUBG Audio presets - installer and launcher in one file, v__APP_VERSION__ (build __BUILD_ID__)
 
   Double-click this file.
     First time: installs whatever is missing (Windows asks for admin rights once):
@@ -28,6 +28,7 @@ exit /b %errorlevel%
 #>
 $ErrorActionPreference = 'Stop'
 $BuildId = '__BUILD_ID__'
+$AppVersion = '__APP_VERSION__'   # from src\PUBG-Audio.ps1
 $Self = $env:PUBG_SELF
 $Mode = "$env:PUBG_ARGS".Trim().TrimStart('-', '/').ToLower()
 $TestRoot = $env:PUBG_TEST_ROOT   # testing only: fake Equalizer APO folder, never starts installers or the panel
@@ -157,7 +158,7 @@ function Get-FileDrift($apo) {
     return $drift
 }
 
-function Install-Files($apo, [string]$what = "installed build $BuildId") {
+function Install-Files($apo, [string]$what = "installed v$AppVersion") {
     $dir = Join-Path $apo.Config 'PUBG'
     $ct = Join-Path $apo.Config 'config.txt'
     New-Item -ItemType Directory -Force $dir | Out-Null
@@ -289,7 +290,7 @@ function Start-Panel($apo) {
 
 # ---------- modes ----------
 function Invoke-Launch {
-    Say "PUBG Audio  (build $BuildId)" 'Cyan'
+    Say "PUBG Audio v$AppVersion  (build $BuildId)" 'Cyan'
     $apo = Get-Apo
     if (-not $apo -or -not (Test-Path (Get-DllTarget $apo))) {
         Say 'First-time setup. Windows will ask for admin rights to install Equalizer APO and ReaComp.' 'Cyan'
@@ -302,7 +303,7 @@ function Invoke-Launch {
     $drift = @(Get-FileDrift $apo)
     if (-not $drift) { Status 'Presets' 'up to date' }
     else {
-        $what = if (-not (Test-FilesCurrent $apo)) { "installed build $BuildId" } else { 'repaired: ' + ($drift -join ', ') }
+        $what = if (-not (Test-FilesCurrent $apo)) { "installed v$AppVersion" } else { 'repaired: ' + ($drift -join ', ') }
         try { Install-Files $apo $what } catch { if ($TestRoot) { throw }; Invoke-Elevated 'setup' }
     }
     $lf = Join-Path $apo.Config 'PUBG\launcher.txt'
@@ -317,7 +318,7 @@ function Invoke-Launch {
 }
 function Invoke-Setup {
     if (-not $TestRoot -and -not (Test-Admin)) { Invoke-Elevated 'setup' }
-    Say "PUBG Audio setup (build $BuildId)" 'Cyan'
+    Say "PUBG Audio v$AppVersion setup  (build $BuildId)" 'Cyan'
     Say ''
     if (-not $TestRoot) { Unblock-File $Self -ErrorAction SilentlyContinue }   # no more SmartScreen prompts for this file
     $apo = Get-Apo

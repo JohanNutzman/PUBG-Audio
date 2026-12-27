@@ -29,12 +29,16 @@ foreach ($n in $names) {
 }
 $payload = $sb.ToString()
 
+# The panel script holds the version; the launcher shows the same one.
+if ((Get-Content $sources['PUBG-Audio.ps1'] -Raw) -notmatch "(?m)^\`$AppVersion = '(\d+\.\d+\.\d+)'") { throw 'src\PUBG-Audio.ps1 has no $AppVersion = ''X.Y.Z'' line.' }
+$appVersion = $Matches[1]
+
 $template = Get-Content (Join-Path $PSScriptRoot 'portable_template.cmd') -Raw
 $sha = [Security.Cryptography.SHA256]::Create()
 # Content hash: same files -> same build id, so the launcher only rewrites files when something changed.
 $buildId = -join ($sha.ComputeHash([Text.Encoding]::ASCII.GetBytes($template + $payload))[0..5] | ForEach-Object { $_.ToString('x2') })
 
-$doc = ($template.Replace('__BUILD_ID__', $buildId).TrimEnd() + "`r`n#@@END-OF-SCRIPT`r`n" + $payload) -replace "`r?`n", "`r`n"
+$doc = ($template.Replace('__BUILD_ID__', $buildId).Replace('__APP_VERSION__', $appVersion).TrimEnd() + "`r`n#@@END-OF-SCRIPT`r`n" + $payload) -replace "`r?`n", "`r`n"
 if ($doc -match '[^\x00-\x7F]') { throw 'Template contains non-ASCII characters.' }
 [IO.File]::WriteAllText($Out, $doc, (New-Object Text.ASCIIEncoding))
-"Built $Out  (build $buildId, $([math]::Round($doc.Length / 1KB, 1)) KB, files: $($names -join ', '))"
+"Built $Out  (v$appVersion, build $buildId, $([math]::Round($doc.Length / 1KB, 1)) KB, files: $($names -join ', '))"

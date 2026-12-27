@@ -131,7 +131,7 @@ The installed folder is a copy: PUBG-Audio.cmd overwrites it with what the proje
   If the run is forcibly stopped or restoration fails, copy that recovery file over the
   live config.txt path shown in the same message.
 - Panel: edit src\PUBG-Audio.ps1, then run tools\build_portable.ps1 (or build_presets.ps1).
-- Version shown at the bottom right of the panel (hover for the build ID): $AppVersion in
+- Version shown by the launcher and at the bottom right of the panel (hover for the build ID): $AppVersion in
   src\PUBG-Audio.ps1. Raise it for each GitHub release. The update check needs the release tag
   vX.Y.Z to match it and PUBG-Audio.cmd attached under exactly that name.
 - Installer/launcher logic: tools\portable_template.cmd, then tools\build_portable.ps1.
