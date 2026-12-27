@@ -41,6 +41,33 @@ public static class AudioTools
     static double Db(double lin) { return 20 * Math.Log10(lin + 1e-30); }
     static double Lin(double db) { return Math.Pow(10, db / 20); }
 
+    static double[] Pink(int n, double rmsDb, Func<double> white)
+    {
+        double b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0, sum = 0;
+        double[] dst = new double[n];
+        for (int i = 0; i < n; i++)
+        {
+            double w = white();
+            b0 = 0.99886 * b0 + w * 0.0555179; b1 = 0.99332 * b1 + w * 0.0750759; b2 = 0.96900 * b2 + w * 0.1538520;
+            b3 = 0.86650 * b3 + w * 0.3104856; b4 = 0.55000 * b4 + w * 0.5329522; b5 = -0.7616 * b5 - w * 0.0168980;
+            dst[i] = b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362; b6 = w * 0.115926; sum += dst[i] * dst[i];
+        }
+        double k = Lin(rmsDb) / Math.Sqrt(sum / n);
+        for (int i = 0; i < n; i++) dst[i] *= k;
+        return dst;
+    }
+
+    // Steady pink-ish noise at a given RMS level: the loudness reference for compressor presets,
+    // whose gain depends on the input level.
+    public static void GenerateLevel(string path, double rmsDb)
+    {
+        int n = SR * 10; var rnd = new Random(54321); Func<double> white = () => rnd.NextDouble() * 2 - 1;
+        double[] l = Pink(n, rmsDb, white), r = Pink(n, rmsDb, white);
+        WriteWav(path, Array.ConvertAll(l, x => (float)x), Array.ConvertAll(r, x => (float)x));
+    }
+
+    public static double FileLoudness(string path) { float[] L, R; ReadWav(path, out L, out R); return Loudness(L, R); }
+
     public static void Generate(string path)
     {
         int n = SR * 24;
@@ -49,21 +76,7 @@ public static class AudioTools
         Func<double> white = () => rnd.NextDouble() * 2 - 1;
 
         // Pink-ish ambient noise (Paul Kellet), normalised to -45 dBFS RMS, slightly decorrelated L/R.
-        double[] amb = new double[n]; double[] amb2 = new double[n];
-        for (int ch = 0; ch < 2; ch++)
-        {
-            double b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0, sum = 0;
-            double[] dst = ch == 0 ? amb : amb2;
-            for (int i = 0; i < n; i++)
-            {
-                double w = white();
-                b0 = 0.99886 * b0 + w * 0.0555179; b1 = 0.99332 * b1 + w * 0.0750759; b2 = 0.96900 * b2 + w * 0.1538520;
-                b3 = 0.86650 * b3 + w * 0.3104856; b4 = 0.55000 * b4 + w * 0.5329522; b5 = -0.7616 * b5 - w * 0.0168980;
-                dst[i] = b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362; b6 = w * 0.115926; sum += dst[i] * dst[i];
-            }
-            double k = Lin(-45) / Math.Sqrt(sum / n);
-            for (int i = 0; i < n; i++) dst[i] *= k;
-        }
+        double[] amb = Pink(n, -45, white), amb2 = Pink(n, -45, white);
         for (int i = 0; i < n; i++) { L[i] += (float)amb[i]; R[i] += (float)amb2[i]; }
 
         // Footsteps every 0.5 s across the whole file.

@@ -13,6 +13,6 @@ Filter: ON PK Fc 4100 Hz Gain 6 dB Q 3.50
 VSTPlugin: Library reacomp-standalone.dll Attack 0.002 Hipass 0.0075 Thresh 0.0188365 Release 0.005 Ratio 0.020202 Pre-comp 0.012 resvd 0 Lowpass 1 SignIn 0 AudIn 0 Dry 3.16228e-08 Wet 3.98107 PreviewF 0 AutoMkUp 0 "RMS size" 0.005 Knee 0.416667 AutoRel 0 ClsAttk 1 AntiAls 0.0769231
 
 # Loudness-match gain (makes this preset as loud as Bypass). Comment out to disable.
-Preamp: 4.8 dB
+Preamp: -3.5 dB
 # Safety limiter -1 dBFS
 VSTPlugin: Library reacomp-standalone.dll Thresh 0.891251 Ratio 1 Attack 0 Release 0.01 Pre-comp 0 resvd 0 Lowpass 1 Hipass 0 SignIn 0 AudIn 0 Dry 3.16228e-08 Wet 1 PreviewF 0 "RMS size" 0 Knee 0 AutoMkUp 0 AutoRel 0 ClsAttk 0 AntiAls 0

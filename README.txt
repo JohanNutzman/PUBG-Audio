@@ -38,6 +38,10 @@ for that output so Equalizer APO can run.
 SWITCHING PRESETS (1 = start here)
 -------
 The processed presets are loudness-matched to Bypass and end with a -1 dBFS limiter.
+The compressor presets (panel 1, 2, 3, 5) and Kredozzz EQ (6) are matched at normal game level
+(steady noise at -20 dBFS), since 2026-12-27. With the compressor presets, louder sounds come
+out quieter than Bypass and quieter sounds louder.
+The other presets are matched on the synthetic event signal (footsteps, gunshots, rumble).
 Chain: headset correction -> game EQ and/or compressor -> match gain -> limiter.
 TGLTN EQ: 120/400/800/2k +8 dB, 4k-16k +10 dB (deep bass and 250 Hz untouched).
 Compressor (based on the original Peace ReaComp settings): -34.5 dB, 3:1, 1/25 ms,
@@ -62,8 +66,7 @@ Hover a panel button for its full description.
   DoveSonic EQ source: https://dovesonic.com/guides/pubg-audio-settings-eq-guide
   Kredozzz EQ source: https://www.youtube.com/watch?v=Lxzs0OpIZ_w
   Presets 4-8 are available for direct selection and as optional blind-test entries.
-  Their starting gains were matched on the synthetic test signal with headset correction off,
-  using offline EQ and ReaComp.
+  All gains were matched offline (EQ and ReaComp) with headset correction off.
   Display numbers follow the panel order. Saved selections and the PowerShell -Preset option
   use stable IDs from presets.json. For example, panel item 5 DoveSonic Balanced has ID 7.
   Earlier TGLTN numbering: ID 1 was old 3 (bass filter), ID 2 was old 4 (max footsteps), ID 3 was old 2.
@@ -91,11 +94,11 @@ Presets 1-3 offline measurements (synthetic PUBG-like test signal through Equali
 dB relative to Bypass; no headset correction):
 
   Preset                 Footsteps(quiet)  Footsteps-vs-gunshot  Gunshot  Peak dBFS
-  1 TGLTN Balanced           +17.6             +17.1               +0.4     -1.0
-  2 TGLTN Max Footsteps      +17.2             +17.0               +0.2     -1.0
-  3 TGLTN Classic            +19.0             +18.3               +0.7     -1.0
-Distant footsteps (-40 dBFS) vs Bypass:  1 +22.6   2 +24.2   3 +23.9
-During vehicle/explosion rumble:         1  +5.2   2  +4.6   3  +4.6
+  1 TGLTN Balanced            +8.6             +16.4               -7.8     -6.9
+  2 TGLTN Max Footsteps       +8.8             +16.6               -7.8     -6.8
+  3 TGLTN Classic             +9.0             +16.4               -7.4     -6.4
+Footsteps during vehicle/explosion rumble:  1 -2.3   2 -2.3   3 -3.8
+Before the 2026-12-27 rematch these presets were 8-10 dB louder than Bypass at game level.
 Heavy compression lifts steady background (wind, rain, ambience) by the same amount,
 so footsteps get louder but not clearer relative to a constant background.
 These are numbers, not listening results. Real PUBG audio differs. Your ears decide.

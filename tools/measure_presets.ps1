@@ -1,11 +1,17 @@
 <#
   Renders a synthetic PUBG-like test signal through every preset using Equalizer APO's own
   engine (Benchmark.exe, same config parser + VST host as the live audio path), then:
-    - computes loudness-match gains so every preset is as loud as Bypass (-Calibrate)
+    - computes loudness-match gains so every preset is as loud as Bypass (-Calibrate).
+      $LevelMatchIds (the compressor presets and Kredozzz EQ) are matched on steady pink noise at
+      $GameLevelDb, because the gunshot-heavy event signal leaves them much louder than Bypass at
+      normal game level.
+      The other presets are matched on the event signal.
     - prints a comparison table (footsteps / gunshots / ILD / peak vs Bypass)
   NOTE: temporarily rewrites live config.txt. Saves a recovery copy in each run's temp folder.
 #>
 param([switch]$Calibrate, [int]$Passes = 3)
+$LevelMatchIds = '1', '2', '3', '7', '8'
+$GameLevelDb = -20
 $ErrorActionPreference = 'Stop'
 $inv = [Globalization.CultureInfo]::InvariantCulture
 $tools = $PSScriptRoot
@@ -36,17 +42,21 @@ New-Item -ItemType Directory -Path $work | Out-Null
 if (-not ('AudioTools' -as [type])) { Add-Type -Path (Join-Path $tools 'AudioTools.cs') }
 $test = Join-Path $work 'test.wav'
 [AudioTools]::Generate($test)
+$levelTest = Join-Path $work 'level.wav'
+[AudioTools]::GenerateLevel($levelTest, $GameLevelDb)
 
 $enc = New-Object Text.UTF8Encoding($false)
 
-function Render($file) {
+function RenderFile($file, $in, $suffix) {
     [IO.File]::WriteAllText($configFile, "Include: $presetDir\$file`r`n", $enc)
-    $out = Join-Path $work ($file -replace '\.txt$', '.wav')
+    $out = Join-Path $work ($file -replace '\.txt$', "$suffix.wav")
     if (Test-Path $out) { Remove-Item $out }
-    & $bench -i $test -o $out --nopause | Out-Null
+    & $bench -i $in -o $out --nopause | Out-Null
     if (-not (Test-Path $out)) { throw "Benchmark produced no output for $file" }
-    return [AudioTools]::Analyze($out)
+    return $out
 }
+function Render($file) { [AudioTools]::Analyze((RenderFile $file $test '')) }
+function RenderLevel($file) { [AudioTools]::FileLoudness((RenderFile $file $levelTest '_level')) }
 
 $gainsFile = Join-Path $tools 'match_gains.json'
 $index = Get-Content "$presetDir\presets.json" -Raw | ConvertFrom-Json
@@ -65,9 +75,10 @@ try {
             ($gains | ConvertTo-Json) | Set-Content $gainsFile
             & (Join-Path $tools 'build_presets.ps1') -NoPortable | Out-Null
             $ref = (Render 'P0_Bypass.txt')[0]
+            $refLevel = RenderLevel 'P0_Bypass.txt'
             foreach ($e in $index | Where-Object { $ids -contains $_.Id }) {
-                $lu = (Render $e.File)[0]
-                $gains[$e.Id] = [math]::Round($gains[$e.Id] + ($ref - $lu), 2)
+                $diff = if ($LevelMatchIds -contains $e.Id) { $refLevel - (RenderLevel $e.File) } else { $ref - (Render $e.File)[0] }
+                $gains[$e.Id] = [math]::Round($gains[$e.Id] + $diff, 2)
             }
             "pass $p gains: " + (($ids | ForEach-Object { "P$_=" + $gains[$_].ToString('0.0', $inv) }) -join ' ')
         }
@@ -77,12 +88,14 @@ try {
 
     $rows = @()
     $ref = Render 'P0_Bypass.txt'
+    $refLevel = RenderLevel 'P0_Bypass.txt'
     foreach ($e in $index) {
         $m = Render $e.File
         $rows += [pscustomobject]@{
             Preset   = "P$($e.Id) $($e.Title)"
             'LUFS'   = $m[0].ToString('0.0', $inv)
             'dLoud'  = ($m[0] - $ref[0]).ToString('+0.0;-0.0;0.0', $inv)
+            'dGame'  = ((RenderLevel $e.File) - $refLevel).ToString('+0.0;-0.0;0.0', $inv)
             'Peak'   = $m[1].ToString('0.0', $inv)
             'StepsQuiet' = ($m[2] - $ref[2]).ToString('+0.0;-0.0;0.0', $inv)
             'StepsGun'   = ($m[3] - $ref[3]).ToString('+0.0;-0.0;0.0', $inv)

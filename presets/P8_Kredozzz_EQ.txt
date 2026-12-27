@@ -7,6 +7,6 @@ Include: headset.txt
 GraphicEQ: 31 0; 62 -1; 125 -2; 250 -3; 500 -2; 1000 0; 2000 8; 4000 9; 6000 7; 16000 0
 
 # Loudness-match gain (makes this preset as loud as Bypass). Comment out to disable.
-Preamp: 0.8 dB
+Preamp: -4.8 dB
 # Safety limiter -1 dBFS
 VSTPlugin: Library reacomp-standalone.dll Thresh 0.891251 Ratio 1 Attack 0 Release 0.01 Pre-comp 0 resvd 0 Lowpass 1 Hipass 0 SignIn 0 AudIn 0 Dry 3.16228e-08 Wet 1 PreviewF 0 "RMS size" 0 Knee 0 AutoMkUp 0 AutoRel 0 ClsAttk 0 AntiAls 0

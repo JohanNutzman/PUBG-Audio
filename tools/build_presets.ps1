@@ -110,7 +110,7 @@ if ($bk) {
     $oldCompHpf40 = $oldCompHpf -replace '\bThresh \S+', ('Thresh ' + (F (Lin -40)))
     $hs = '# Headset correction (picked in the panel; empty = none)', 'Include: headset.txt'
     $presets += @{ Id='1'; File='P1_TGLTN_Balanced';      Title='TGLTN Balanced';
-                   Desc='Recommended. TGLTN EQ + compressor that ignores bass below 150 Hz: footsteps lifted ~18 dB, explosions and vehicles do not push them down.'
+                   Desc='Recommended. TGLTN EQ + compressor that ignores bass below 150 Hz: footsteps lifted ~9 dB at matched game volume, explosions and vehicles do not push them down.'
                    Chain=@($hs) + @($eqTgltn) + @($oldCompHpf) }
     $presets += @{ Id='2'; File='P2_TGLTN_Max_Footsteps'; Title='TGLTN Max Footsteps';
                    Desc='Balanced, but the compressor starts at -40 dB: most lift for distant footsteps, and also for background noise (wind, rain).'
