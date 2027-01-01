@@ -154,7 +154,7 @@ function Get-FileDrift($apo) {
         if (-not (Test-Path $p) -or [IO.File]::ReadAllText($p) -ne $payload[$name]) { $name }
     })
     if (-not (Test-FilesCurrent $apo)) { $drift += 'version.txt' }
-    if (-not (Test-Path (Join-Path $dir 'headset.txt'))) { $drift += 'headset.txt' }
+    foreach ($name in 'headset.txt', 'volume.txt') { if (-not (Test-Path (Join-Path $dir $name))) { $drift += $name } }
     return $drift
 }
 
@@ -177,9 +177,11 @@ function Install-Files($apo, [string]$what = "installed v$AppVersion") {
     [IO.File]::WriteAllText((Join-Path $dir 'version.txt'), "$BuildId`r`n", $Ascii)
     # Where this file is, so the panel's "Fix: run PUBG-Audio.cmd" button can find it.
     if ($Self) { [IO.File]::WriteAllText((Join-Path $dir 'launcher.txt'), "$Self`r`n", (New-Object Text.UTF8Encoding($false))) }
-    # Preserve the headset correction picked in the panel.
+    # Preserve the headset correction and volume picked in the panel.
     $hs = Join-Path $dir 'headset.txt'
     if (-not (Test-Path $hs)) { [IO.File]::WriteAllText($hs, "# Headset correction: none`r`n", $Ascii) }
+    $vol = Join-Path $dir 'volume.txt'
+    if (-not (Test-Path $vol)) { [IO.File]::WriteAllText($vol, "# Volume slider for all presets except Bypass (0 = as loud as Bypass)`r`nPreamp: 0 dB`r`n", $Ascii) }
     # The active preset may have been removed in this build: then fall back to Bypass too.
     $inc = if ($ours) { (Get-Content $ct | Where-Object { $_ -match '^\s*Include:\s*(.+)$' } | Select-Object -First 1) -replace '^\s*Include:\s*', '' }
     if (-not $ours -or -not $inc -or -not (Test-Path (Join-Path $apo.Config $inc.Trim()))) {
@@ -359,7 +361,7 @@ function Invoke-Uninstall {
         [IO.File]::WriteAllText($ct, "# Equalizer APO config (PUBG Audio presets removed)`r`n", $Ascii)
     }
     # Remove only files this installer creates; anything else in the folder stays.
-    $names = @((Get-Payload).Keys) + 'version.txt', 'panel.json', 'blind_log.csv', 'blind_test.json', '_blind_active.txt', 'headset.txt', 'autoeq_index.md', 'health.json', 'launcher.txt', 'PUBG-Audio-Panel.ico'
+    $names = @((Get-Payload).Keys) + 'version.txt', 'panel.json', 'blind_log.csv', 'blind_test.json', '_blind_active.txt', 'headset.txt', 'volume.txt', 'autoeq_index.md', 'health.json', 'launcher.txt', 'PUBG-Audio-Panel.ico'
     foreach ($n in $names) { Remove-Item (Join-Path $dir $n) -Force -ErrorAction SilentlyContinue }
     foreach ($d in (Join-Path $dir 'backup'), $dir) { if ((Test-Path $d) -and -not (Get-ChildItem $d -Force)) { Remove-Item $d } }
     Say 'PUBG presets removed. Equalizer APO and ReaPlugs stay installed (remove them in Settings > Apps).' 'Green'

@@ -10,7 +10,8 @@
   How it works: config.txt holds exactly one "Include:" line pointing at a preset file,
   so only one processing chain is ever active. Equalizer APO reloads config.txt
   automatically - no restart needed. Processed presets also include headset.txt, the headset
-  correction picked with the panel's "Headset" button (AutoEq profiles, downloaded on demand).
+  correction picked with the panel's "Headset" button (AutoEq profiles, downloaded on demand),
+  and volume.txt, the panel's volume slider.
   The panel's "Blind test..." button opens a timed blind A/B test (see Show-BlindTest).
   Health check (Get-AudioHealth): the panel shows an orange warning when the presets cannot
   work (sound goes to a device without Equalizer APO, restart pending, enhancements off,
@@ -18,7 +19,7 @@
 #>
 param([string]$Preset, [switch]$Announce, [switch]$Quiet, [switch]$Health)
 $ErrorActionPreference = 'Stop'
-$AppVersion = '1.0.3'                               # shown in the panel and launcher; match the GitHub release tag
+$AppVersion = '1.0.4'                               # shown in the panel and launcher; match the GitHub release tag
 $Dir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $ConfigDir = Split-Path -Parent $Dir
 $ApoDir = Split-Path $ConfigDir                     # Equalizer APO install folder
@@ -73,10 +74,12 @@ function Set-Preset([string]$id) {
 }
 
 # Blind sample: config.txt only says "BLIND sample N" and includes _blind_active.txt, a copy of the
-# preset, so neither the panel nor config.txt gives the preset away.
+# preset, so neither the panel nor config.txt gives the preset away. The copy leaves out the volume
+# slider: samples play loudness-matched, since a louder one tends to be rated better.
 function Set-BlindSample($entry, [int]$n) {
     if (-not $entry -or -not $entry.File) { throw "Blind sample $n has no preset." }
-    Copy-Item (Join-Path $Dir $entry.File) (Join-Path $Dir '_blind_active.txt') -Force
+    $lines = @(Get-Content (Join-Path $Dir $entry.File) | Where-Object { $_ -notmatch '^\s*Include:\s*volume\.txt\s*$' })
+    [IO.File]::WriteAllLines((Join-Path $Dir '_blind_active.txt'), [string[]]$lines, $Utf8)
     [IO.File]::WriteAllText($ConfigTxt, "$Marker BLIND sample $n`r`nInclude: PUBG\_blind_active.txt`r`n", $Utf8)
 }
 
@@ -153,6 +156,28 @@ function Get-HeadsetName {
     $l = Get-Content $HeadsetFile -TotalCount 1
     if ($l -match '^# Headset correction:\s*(.+)$') { return $Matches[1].Trim() }
     return 'custom (headset.txt edited by hand)'
+}
+
+# ---------- volume ----------
+# One slider for all processed presets: volume.txt holds a single Preamp line that they include just
+# before the limiter. 0 dB = the loudness-matched level (about as loud as Bypass). Bypass never includes it.
+$VolumeFile = Join-Path $Dir 'volume.txt'
+$VolumeMax = 10
+
+function Get-Volume {
+    try {
+        if ([IO.File]::ReadAllText($VolumeFile) -match '(?m)^\s*Preamp:\s*(-?\d+(?:\.\d+)?)\s*dB') {
+            $db = [double]::Parse($Matches[1], [Globalization.CultureInfo]::InvariantCulture)
+            return [int][math]::Max(-$VolumeMax, [math]::Min($VolumeMax, [math]::Round($db)))
+        }
+    } catch { }
+    return 0
+}
+function Format-Volume([int]$db) { if ($db -gt 0) { "+$db dB" } else { "$db dB" } }
+function Set-Volume([int]$db) {
+    [IO.File]::WriteAllText($VolumeFile, "# Volume slider for all presets except Bypass (0 = as loud as Bypass)`r`nPreamp: $db dB`r`n", $Utf8)
+    # Equalizer APO reloads when config.txt changes: rewrite it unchanged so the new volume applies now.
+    if (@('?', '0', 'blind') -notcontains (Get-Active).Id) { [IO.File]::WriteAllText($ConfigTxt, [IO.File]::ReadAllText($ConfigTxt), $Utf8) }
 }
 
 function Save-Url([string]$url, [string]$dst) {
@@ -653,13 +678,59 @@ foreach ($e in $Index) {
     $buttons[$e.Id] = $b
     $y += 36 + $gap
 }
-$y += 10
+$y += 6
+$volumeTip = @(
+    'Makes the presets louder or quieter than your normal sound (0 Bypass),'
+    'so you do not have to change the Windows volume when you play.'
+    ''
+    '0 dB = about as loud as normal. +10 dB = about twice as loud. -10 dB = about half.'
+    'One setting for all presets. High settings can squash gunshots a bit.'
+    'Bypass and blind tests are not affected.'
+    ''
+    'Double-click to go back to 0 dB.'
+) -join "`r`n"
+$lblVolume = New-Object Windows.Forms.Label
+$lblVolume.Text = 'Volume vs normal sound'; $lblVolume.ForeColor = $dim; $lblVolume.TextAlign = 'MiddleLeft'
+$lblVolume.Location = "$margin,$y"; $lblVolume.Size = "$($BtnW - 80),22"
+$lblVolumeDb = New-Object Windows.Forms.Label
+$lblVolumeDb.TextAlign = 'MiddleRight'; $lblVolumeDb.Location = "$($margin + $BtnW - 80),$y"; $lblVolumeDb.Size = '80,22'
+$y += 22
+$trkVolume = New-Object Windows.Forms.TrackBar
+$trkVolume.AutoSize = $false; $trkVolume.TickStyle = 'None'; $trkVolume.BackColor = $bg
+$trkVolume.Minimum = -$VolumeMax; $trkVolume.Maximum = $VolumeMax; $trkVolume.SmallChange = 1; $trkVolume.LargeChange = 1
+$trkVolume.Location = "$margin,$y"; $trkVolume.Size = "$BtnW,28"
+$trkVolume.AccessibleName = 'Volume vs normal sound, in dB'
+$trkVolume.Value = Get-Volume
+$lblVolumeDb.Text = Format-Volume $trkVolume.Value
+# Every save makes Equalizer APO reload, so wait until the slider has rested for a moment.
+$volumeTimer = New-Object Windows.Forms.Timer
+$volumeTimer.Interval = 250
+function Save-Volume {
+    if (-not $volumeTimer.Enabled) { return }
+    $volumeTimer.Stop()
+    try { Set-Volume $trkVolume.Value }
+    catch { [void](Show-PanelMessage "The volume was not saved.`r`n`r`n$($_.Exception.Message)" -Title 'Volume') }
+}
+$volumeTimer.Add_Tick({ Save-Volume })
+$trkVolume.Add_ValueChanged({ $lblVolumeDb.Text = Format-Volume $trkVolume.Value; $volumeTimer.Stop(); $volumeTimer.Start() })
+# One wheel notch = 1 dB (the default is 3).
+$trkVolume.Add_MouseWheel({
+    param($sender, $e)
+    $e.Handled = $true
+    $trkVolume.Value = [math]::Max($trkVolume.Minimum, [math]::Min($trkVolume.Maximum, $trkVolume.Value + [math]::Sign($e.Delta)))
+})
+# A TrackBar raises no double-click event, so look at the click count.
+$trkVolume.Add_MouseDown({ param($sender, $e) if ($e.Clicks -eq 2) { $script:VolumeReset = $true } })
+$trkVolume.Add_MouseUp({ if ($script:VolumeReset) { $script:VolumeReset = $false; $trkVolume.Value = 0 } })
+foreach ($c in $lblVolume, $lblVolumeDb) { $c.Add_DoubleClick({ $trkVolume.Value = 0 }) }
+foreach ($c in $lblVolume, $lblVolumeDb, $trkVolume) { $tips.SetToolTip($c, $volumeTip); $form.Controls.Add($c) }
+$y += 34
 $btnHeadset = New-Btn '' $margin $y $BtnW 34 { if (Show-HeadsetPicker) { Update-Panel } }
 # Draw a shortened caption ourselves so WinForms does not also show its automatic tooltip.
 $btnHeadset.AutoEllipsis = $false
 $y += 34 + $gap
 $actionW = [int][math]::Floor(($BtnW - $gap) / 2)
-$btnBlind = New-Btn 'Blind test...' $margin $y $actionW 34 { Show-BlindTest; Update-Panel } 'Timed blind A/B test: hidden presets switch automatically, you rate them, the result shows which preset was which.'
+$btnBlind = New-Btn 'Blind test...' $margin $y $actionW 34 { Save-Volume; Show-BlindTest; Update-Panel } 'Timed blind A/B test: hidden presets switch automatically, you rate them, the result shows which preset was which.'
 
 function Show-PanelMessage([string]$message, [switch]$confirm, [string]$title = 'Could not open tool', [switch]$showSoundSettings,
         [string]$yes = '&Yes', [string]$no = '&No') {
@@ -757,7 +828,7 @@ Add-Tool 'Equalizer APO Device Selector (admin)' 'Tick your headset here if the 
 Add-Tool 'Windows Sound' 'Classic Sound control panel: default device, and its Properties > Enhancements tab (turning enhancements off also turns off Equalizer APO).' {
     Open-Tool 'control.exe' @('mmsys.cpl') $null }
 [void]$toolMenu.Items.Add((New-Object Windows.Forms.ToolStripSeparator))
-Add-Tool 'Folder: config\PUBG' "Installed presets, headset.txt and panel files: $Dir" { Open-Folder $Dir }
+Add-Tool 'Folder: config\PUBG' "Installed presets, headset.txt, volume.txt and panel files: $Dir" { Open-Folder $Dir }
 Add-Tool 'Folder: config\PUBG\blind' "Blind test results, one CSV per test: $BlindDir" { Open-Folder $BlindDir }
 $btnTools = New-Btn 'Tools...' ($margin + $actionW + $gap) $y ($BtnW - $actionW - $gap) 34 {
     if ($toolMenu.Visible) { $toolMenu.Close() }
@@ -902,7 +973,7 @@ function Invoke-Update {
     $manual = -not $launcher -or (Test-Path -LiteralPath (Join-Path (Split-Path $launcher) '.git'))
     $what = if (-not $launcher) { 'PUBG-Audio.cmd was moved or deleted, so download the new one from GitHub.' }
             elseif ($manual) { 'PUBG-Audio.cmd is in a git project folder, so it is not replaced automatically.' }
-            else { 'The panel closes and reopens. Your preset and headset correction are kept.' }
+            else { 'The panel closes and reopens. Your preset, volume and headset correction are kept.' }
     $message = "Version $($release.Version) is available. You have $AppVersion.`r`n$what`r`n`r`n$($release.Notes)"
     $yes = if ($manual) { 'GitHub' } else { 'Update' }
     if ((Show-PanelMessage $message -Confirm -Title 'Update PUBG Audio' -Yes $yes -No 'Not now') -ne 'Yes') { return }
@@ -1528,6 +1599,7 @@ $form.Location = $pt
 $form.Add_FormClosing({
     try { [Pubg.Taskbar]::ClearIdentity($this.Handle) }
     catch { Write-Verbose "Could not clear the taskbar identity: $_" }
+    Save-Volume
     # An update reopens the panel at once, so it keeps the active preset.
     if ($chkBypass.Checked -and -not $script:RelaunchPath) { try { [void](Set-Preset '0') } catch { } }
     try { @{ X = $form.Location.X; Y = $form.Location.Y; TopMost = $chkTop.Checked; BypassOnClose = $chkBypass.Checked; CheckUpdates = $chkUpdates.Checked } | ConvertTo-Json | Set-Content $PanelState -Encoding UTF8 } catch { }

@@ -40,7 +40,7 @@ UPDATES (v1.0.2 and later)
 When the panel opens it asks GitHub for the latest release. If there is a newer one, the version
 at the bottom right becomes an "Update to v..." button. It shows what is new and asks first. Then it
 downloads PUBG-Audio.cmd, checks its SHA-256 against GitHub, replaces your copy and reopens the
-panel. The active preset and headset correction are kept. If anything fails, your copy stays as it was.
+panel. The active preset, volume and headset correction are kept. If anything fails, your copy stays as it was.
   - Untick "Check for updates" in the panel to stop contacting GitHub.
   - In a git project folder the button opens the release page instead of replacing the file.
 
@@ -52,7 +52,7 @@ The compressor presets (panel 1, 2, 3, 5) and Kredozzz EQ (6) are matched at nor
 (steady noise at -20 dBFS), since 2026-12-27. With the compressor presets, louder sounds come
 out quieter than Bypass and quieter sounds louder.
 The other presets are matched on the synthetic event signal (footsteps, gunshots, rumble).
-Chain: headset correction -> game EQ and/or compressor -> match gain -> limiter.
+Chain: headset correction -> game EQ and/or compressor -> match gain -> volume slider -> limiter.
 TGLTN EQ: 120/400/800/2k +8 dB, 4k-16k +10 dB (deep bass and 250 Hz untouched).
 Compressor (based on the original Peace ReaComp settings): -34.5 dB, 3:1, 1/25 ms,
 knee 10, +12 wet, stereo-linked, with 3 ms of lookahead latency.
@@ -84,6 +84,15 @@ Hover a panel button for its full description.
   Hidden presets (generated in presets\ here, not installed): T1-T5 and T7-T10.
   To bring one back: add its id to $PanelIds in tools\build_presets.ps1, run it,
   double-click PUBG-Audio.cmd.
+
+VOLUME SLIDER (v1.0.4 and later)
+--------------------------------
+"Volume vs normal sound" in the panel sets how loud the presets are compared to Bypass, from
+-10 to +10 dB. It is one setting for all processed presets, saved in volume.txt, so you can leave
+Windows volume alone. 0 dB is the loudness-matched level. Double-click the slider to go back to 0.
+  - Bypass is never changed. Blind tests ignore the slider and play the matched levels.
+  - It sits before the limiter, so nothing clips, but high settings can squash gunshots.
+  - The setting stays when PUBG-Audio.cmd updates the presets.
 
 HEADSET CORRECTION
 ------------------
@@ -170,7 +179,7 @@ TOOLS MENU (panel > "Tools...")
   Equalizer APO Device Selector (admin)  enable Equalizer APO for your playback device,
                                        then restart Windows
   Windows Sound                        classic Sound panel: default device, Enhancements tab
-  Folder: config\PUBG                  installed presets, headset.txt, panel files
+  Folder: config\PUBG                  installed presets, headset.txt, volume.txt, panel files
   Folder: config\PUBG\blind            blind test results (CSV per test)
 
 HEALTH CHECK (orange bar at the top of the panel)
