@@ -88,8 +88,9 @@ Hover a panel button for its full description.
 CUSTOM PRESETS
 --------------
 Open Customize... and choose any built-in or saved preset in Start from. Bypass gives
-you an empty EQ and compressor. The EQ graph overlays the starting preset and
-your draft from 20 Hz to 20 kHz. The graph shows game EQ at a 48 kHz reference.
+you an empty EQ and compressor. The editor opens beside the panel. Hover over the
+EQ graph to see the frequency, both gains, and the change in dB. The graph shows
+the starting preset and draft from 20 Hz to 20 kHz at a 48 kHz reference.
   - Add, disable, remove, or reset EQ bands. The editor supports graphic points,
     bell, shelf, and pass filters. Copy EQ or compressor settings from another preset.
   - Adjust ReaComp in dB, Hz, and milliseconds. The Output tab controls whether

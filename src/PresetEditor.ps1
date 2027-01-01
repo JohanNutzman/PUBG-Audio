@@ -47,7 +47,8 @@ function Get-EditorEqResponse($settings) {
 
 function Show-PresetEditor {
     if (-not ('Pubg.EqCurve' -as [type])) {
-        Add-Type -Path (Join-Path $Dir 'EqCurve.cs') -ReferencedAssemblies System.Drawing, System.Windows.Forms
+        $editorSources = @((Join-Path $Dir 'EqCurve.cs'), (Join-Path $Dir 'PresetEditorControls.cs'))
+        Add-Type -Path $editorSources -ReferencedAssemblies System.Drawing, System.Windows.Forms
     }
     $state = @{
         Entry = $null; Base = $null; Draft = $null; StartingCurve = $null; Loading = $false
@@ -57,7 +58,9 @@ function Show-PresetEditor {
     $dlg = New-PanelForm 'Customize audio preset'
     $dlg.ClientSize = '722,638'; $dlg.TopMost = $form.TopMost
     $preferredSize = $dlg.ClientSize
-    $editorTips = New-Object Windows.Forms.ToolTip
+    $ownerLocation = $form.Location
+    $ownerMoved = $false
+    $editorTips = New-PanelToolTip
     $previewTimer = New-Object Windows.Forms.Timer
     $previewTimer.Interval = 250
 
@@ -71,32 +74,39 @@ function Show-PresetEditor {
     }
 
     function Add-EditorCombo($parent, [string]$name, [int]$x, [int]$y, [int]$w) {
-        $combo = New-Object Windows.Forms.ComboBox
+        $combo = New-Object Pubg.EditorComboBox
         $combo.DropDownStyle = 'DropDownList'; $combo.Location = "$x,$y"; $combo.Size = "$w,26"
         $combo.BackColor = $btnBg; $combo.ForeColor = $fg; $combo.AccessibleName = $name
+        $combo.BorderColor = $line
         $parent.Controls.Add($combo)
         return $combo
     }
 
     function Add-EditorNumber($parent, [string]$name, [int]$x, [int]$y, [int]$w, $min, $max, [int]$decimals) {
-        $num = New-Object Windows.Forms.NumericUpDown
+        $num = New-Object Pubg.EditorNumber
         $num.Location = "$x,$y"; $num.Size = "$w,26"; $num.AccessibleName = $name
         $num.Minimum = $min; $num.Maximum = $max; $num.DecimalPlaces = $decimals
         $num.Increment = if ($decimals) { 0.1 } else { 1 }
         $num.TextAlign = 'Right'; $num.BackColor = $btnBg; $num.ForeColor = $fg
+        $num.BorderColor = $line
         $parent.Controls.Add($num)
         return $num
     }
 
     function Add-EditorCheck($parent, [string]$text, [int]$x, [int]$y, [int]$w) {
-        $check = New-Object Windows.Forms.CheckBox
+        $check = New-Object Pubg.EditorCheckBox
         $check.Location = "$x,$y"; $check.Size = "$w,25"; $check.Text = $text
+        $check.BorderColor = $activeBorder
         $parent.Controls.Add($check)
         return $check
     }
 
     function Set-EditorNumber($control, [double]$value) {
         $control.Value = [math]::Max($control.Minimum, [math]::Min($control.Maximum, [math]::Round($value, $control.DecimalPlaces)))
+    }
+
+    function New-EditorButton($parent, [string]$text, [int]$x, [int]$y, [int]$w, [int]$h) {
+        return (New-PanelButton $parent $text $x $y $w $h ([Pubg.EditorButton]))
     }
 
     function Confirm-Editor([string]$message) {
@@ -106,48 +116,33 @@ function Show-PresetEditor {
     [void](Add-EditorLabel $dlg 'Start from' 14 12 82)
     $start = Add-EditorCombo $dlg 'Starting preset' 96 10 358
     foreach ($entry in $entries) { [void]$start.Items.Add((Get-PresetLabel $entry)) }
-    $resetDraft = New-PanelButton $dlg 'Reset draft' 465 9 116 28
-    $delete = New-PanelButton $dlg 'Delete preset' 590 9 118 28
+    $resetDraft = New-EditorButton $dlg 'Reset draft' 465 9 116 28
+    $delete = New-EditorButton $dlg 'Delete preset' 590 9 118 28
 
     $curve = New-Object Pubg.EqCurve
     $curve.Location = '14,47'; $curve.Size = '694,193'
     $curve.BackColor = $actionBg; $curve.ForeColor = $dim; $curve.GridColor = $line
     $curve.StartingColor = $dim; $curve.DraftColor = $activeFg
     $dlg.Controls.Add($curve)
-    $editorTips.SetToolTip($curve, 'Game EQ calculated at 48 kHz.')
 
-    $tabs = New-Object Windows.Forms.TabControl
+    $tabs = New-Object Pubg.EditorTabs
     $tabs.Location = '14,251'; $tabs.Size = '694,254'
-    $tabs.Appearance = 'FlatButtons'; $tabs.DrawMode = 'OwnerDrawFixed'
-    $tabs.SizeMode = 'Fixed'; $tabs.ItemSize = '155,27'
-    $tabs.Add_DrawItem({
-        param($sender, $eventArgs)
-        $selected = $eventArgs.Index -eq $sender.SelectedIndex
-        $tabBg = if ($selected) { $activeBg } else { $btnBg }
-        $tabFg = if ($selected) { $activeFg } else { $fg }
-        $brush = [Drawing.SolidBrush]::new($tabBg)
-        try {
-            $bounds = $eventArgs.Bounds
-            $eventArgs.Graphics.FillRectangle($brush, $bounds)
-            $flags = [Windows.Forms.TextFormatFlags]'HorizontalCenter, VerticalCenter, SingleLine, NoPrefix'
-            [Windows.Forms.TextRenderer]::DrawText($eventArgs.Graphics, $sender.TabPages[$eventArgs.Index].Text, $sender.Font, $bounds, $tabFg, $flags)
-            if ($sender.Focused -and $selected) { $eventArgs.DrawFocusRectangle() }
-        } finally { $brush.Dispose() }
-    })
+    $tabs.BackColor = $bg; $tabs.ForeColor = $fg; $tabs.EdgeColor = $line
+    $tabs.IdleColor = $btnBg; $tabs.SelectedColor = $activeBg; $tabs.SelectedTextColor = $activeFg
     $dlg.Controls.Add($tabs)
-    foreach ($name in 'EQ', 'Compressor', 'Compressor advanced', 'Output') {
-        $page = New-Object Windows.Forms.TabPage($name)
-        $page.BackColor = $bg; $page.ForeColor = $fg
-        $tabs.TabPages.Add($page)
-    }
-    $eq = $tabs.TabPages[0]; $comp = $tabs.TabPages[1]; $advanced = $tabs.TabPages[2]; $output = $tabs.TabPages[3]
+    $eq = $tabs.AddPage('EQ')
+    $comp = $tabs.AddPage('Compressor')
+    $advanced = $tabs.AddPage('Compressor advanced')
+    $output = $tabs.AddPage('Output')
 
-    $bands = New-Object Windows.Forms.DataGridView
+    $bands = New-Object Pubg.EditorGrid
     $bands.Location = '9,9'; $bands.Size = '401,170'; $bands.AccessibleName = 'Preset EQ bands'
     $bands.ReadOnly = $true; $bands.MultiSelect = $false; $bands.SelectionMode = 'FullRowSelect'
     $bands.RowHeadersVisible = $false; $bands.AutoSizeColumnsMode = 'Fill'
     $bands.AllowUserToAddRows = $false; $bands.AllowUserToDeleteRows = $false; $bands.AllowUserToResizeRows = $false
     $bands.BackgroundColor = $actionBg; $bands.GridColor = $line; $bands.EnableHeadersVisualStyles = $false
+    $bands.ScrollThumbColor = $activeBorder
+    $bands.BorderStyle = 'None'; $bands.ColumnHeadersBorderStyle = 'Single'; $bands.ShowCellToolTips = $false
     $bands.DefaultCellStyle.BackColor = $actionBg; $bands.DefaultCellStyle.ForeColor = $fg
     $bands.DefaultCellStyle.SelectionBackColor = $activeBg; $bands.DefaultCellStyle.SelectionForeColor = $activeFg
     $bands.ColumnHeadersDefaultCellStyle.BackColor = $btnBg; $bands.ColumnHeadersDefaultCellStyle.ForeColor = $fg
@@ -158,9 +153,9 @@ function Show-PresetEditor {
         [void]$bands.Columns.Add($col)
     }
     $eq.Controls.Add($bands)
-    $addBand = New-PanelButton $eq 'Add band' 9 187 101 29
-    $removeBand = New-PanelButton $eq 'Remove' 117 187 88 29
-    $copyEq = New-PanelButton $eq 'Copy EQ from...' 215 187 195 29
+    $addBand = New-EditorButton $eq 'Add band' 9 187 101 29
+    $removeBand = New-EditorButton $eq 'Remove' 117 187 88 29
+    $copyEq = New-EditorButton $eq 'Copy EQ from...' 215 187 195 29
     [void](Add-EditorLabel $eq 'Filter type' 425 7 110)
     $bandType = Add-EditorCombo $eq 'EQ filter type' 550 7 119
     foreach ($type in $EqBandNames.Values) { [void]$bandType.Items.Add($type) }
@@ -171,11 +166,11 @@ function Show-PresetEditor {
     [void](Add-EditorLabel $eq 'Q (width)' 425 111 118)
     $bandQ = Add-EditorNumber $eq 'EQ Q' 550 109 119 0.05 24 3
     $bandOn = Add-EditorCheck $eq 'Band enabled' 425 143 145
-    $resetBand = New-PanelButton $eq 'Reset band' 550 144 119 27
+    $resetBand = New-EditorButton $eq 'Reset band' 550 144 119 27
     $baseBand = Add-EditorLabel $eq '' 425 181 246 34
 
     $compOn = Add-EditorCheck $comp 'Enable ReaComp compressor' 12 9 306
-    $copyComp = New-PanelButton $comp 'Copy compressor from...' 488 7 182 30
+    $copyComp = New-EditorButton $comp 'Copy compressor from...' 488 7 182 30
     [void](Add-EditorLabel $comp 'Stereo-linked detector. Ratio 100 means limiting.' 12 177 650)
     $compInputs = @{}
     for ($i = 0; $i -lt $CompFields.Count; $i++) {
@@ -188,7 +183,7 @@ function Show-PresetEditor {
         [void](Add-EditorLabel $page $field.Label $x $y 162)
         $widget = Add-EditorNumber $page $field.Label ($x + 163) $y 76 $field.Min $field.Max $field.Dec
         $widget.Tag = $field
-        $reset = New-PanelButton $page 'Reset' ($x + 245) ($y - 1) 76 27
+        $reset = New-EditorButton $page 'Reset' ($x + 245) ($y - 1) 76 27
         $reset.Tag = $field
         $compInputs[$field.Key] = @{ Value = $widget; Reset = $reset }
     }
@@ -210,22 +205,22 @@ function Show-PresetEditor {
     [void](Add-EditorLabel $output 'The final limiter is set to -1 dBFS.' 12 136 660)
     [void](Add-EditorLabel $output 'Use output trim below to compare the draft and starting preset at similar loudness.' 12 165 660)
 
-    $auditionA = New-PanelButton $dlg 'A   Starting preset' 14 514 148 31
-    $auditionB = New-PanelButton $dlg 'B   Draft' 170 514 123 31
-    $stop = New-PanelButton $dlg 'Stop preview' 301 514 111 31
+    $auditionA = New-EditorButton $dlg 'A   Starting preset' 14 514 148 31
+    $auditionB = New-EditorButton $dlg 'B   Draft' 170 514 123 31
+    $stop = New-EditorButton $dlg 'Stop preview' 301 514 111 31
     [void](Add-EditorLabel $dlg 'Output trim (dB)' 432 518 121)
     $trim = Add-EditorNumber $dlg 'Draft output trim (dB)' 554 516 77 -30 20 2
-    $resetTrim = New-PanelButton $dlg 'Reset' 637 514 71 30
+    $resetTrim = New-EditorButton $dlg 'Reset' 637 514 71 30
     $status = Add-EditorLabel $dlg '' 14 548 694
     [void](Add-EditorLabel $dlg 'Preset name' 14 581 96)
     $nameBox = New-Object Windows.Forms.TextBox
     $nameBox.Location = '14,605'; $nameBox.Size = '258,25'; $nameBox.BorderStyle = 'FixedSingle'
     $nameBox.MaxLength = 60; $nameBox.BackColor = $btnBg; $nameBox.ForeColor = $fg; $nameBox.AccessibleName = 'Preset name'
     $dlg.Controls.Add($nameBox)
-    $save = New-PanelButton $dlg 'Save' 282 597 77 31
-    $saveCopy = New-PanelButton $dlg 'Save copy' 367 597 92 31
-    $apply = New-PanelButton $dlg 'Save && apply' 467 597 134 31
-    $close = New-PanelButton $dlg 'Close' 609 597 99 31
+    $save = New-EditorButton $dlg 'Save' 282 597 77 31
+    $saveCopy = New-EditorButton $dlg 'Save copy' 367 597 92 31
+    $apply = New-EditorButton $dlg 'Save && apply' 467 597 134 31
+    $close = New-EditorButton $dlg 'Close' 609 597 99 31
     Set-PanelButtonAccent $apply
     $dlg.CancelButton = $close
 
@@ -397,9 +392,9 @@ function Show-PresetEditor {
         $from = Add-EditorCombo $picker "Source preset for $section" 12 14 336
         foreach ($entry in $entries) { [void]$from.Items.Add((Get-PresetLabel $entry)) }
         $from.SelectedIndex = $start.SelectedIndex
-        $copyButton = New-PanelButton $picker 'Copy' 148 60 97 32
+        $copyButton = New-EditorButton $picker 'Copy' 148 60 97 32
         $copyButton.DialogResult = 'OK'; $picker.AcceptButton = $copyButton
-        $cancel = New-PanelButton $picker 'Cancel' 251 60 97 32
+        $cancel = New-EditorButton $picker 'Cancel' 251 60 97 32
         $cancel.DialogResult = 'Cancel'; $picker.CancelButton = $cancel
         try {
             if ($picker.ShowDialog($dlg) -ne 'OK') { return }
@@ -567,13 +562,23 @@ function Show-PresetEditor {
         if (-not $initial) { $initial = $entries[0] }
         $start.SelectedIndex = [array]::IndexOf($entries, $initial)
         Load-EditorPreset $initial
-        $workArea = [Windows.Forms.Screen]::FromControl($form).WorkingArea
-        if ($dlg.Width -gt $workArea.Width -or $dlg.Height -gt $workArea.Height) {
+        $screen = [Windows.Forms.Screen]::FromControl($form)
+        $workAreas = @($screen.WorkingArea) + @([Windows.Forms.Screen]::AllScreens |
+            Where-Object DeviceName -ne $screen.DeviceName | ForEach-Object WorkingArea)
+        $placement = [Pubg.EditorPlacement]::Beside($form.Bounds, $dlg.Size, [Drawing.Rectangle[]]$workAreas)
+        if ($placement.Bounds.Size -ne $dlg.Size) {
             $dlg.AutoScroll = $true
             $dlg.AutoScrollMinSize = $preferredSize
-            $dlg.Size = [Drawing.Size]::new(
-                [math]::Min($dlg.Width, $workArea.Width), [math]::Min($dlg.Height, $workArea.Height))
+        }
+        $dlg.StartPosition = 'Manual'
+        $dlg.Bounds = $placement.Bounds
+        if ($placement.OwnerLocation -ne $ownerLocation) {
+            $form.Location = $placement.OwnerLocation
+            $ownerMoved = $true
         }
         [void]$dlg.ShowDialog($form)
-    } finally { $previewTimer.Dispose(); $editorTips.Dispose(); $dlg.Dispose() }
+    } finally {
+        if ($ownerMoved) { $form.Location = $ownerLocation }
+        $previewTimer.Dispose(); $editorTips.Dispose(); $dlg.Dispose()
+    }
 }

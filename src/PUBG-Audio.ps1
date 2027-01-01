@@ -19,7 +19,7 @@
 #>
 param([string]$Preset, [switch]$Announce, [switch]$Quiet, [switch]$Health)
 $ErrorActionPreference = 'Stop'
-$AppVersion = '1.1.0'                               # shown in the panel and launcher; match the GitHub release tag
+$AppVersion = '1.1.1'                               # shown in the panel and launcher; match the GitHub release tag
 $Dir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $ConfigDir = Split-Path -Parent $Dir
 $ApoDir = Split-Path $ConfigDir                     # Equalizer APO install folder
@@ -705,8 +705,9 @@ function New-PanelForm([string]$title) {
     return $window
 }
 
-function New-PanelButton($parent, [string]$text, [int]$left, [int]$top, [int]$width, [int]$height) {
-    $button = New-Object Windows.Forms.Button
+function New-PanelButton($parent, [string]$text, [int]$left, [int]$top, [int]$width, [int]$height,
+        [type]$buttonType = [Windows.Forms.Button]) {
+    $button = [Activator]::CreateInstance($buttonType)
     $button.Text = $text; $button.Location = "$left,$top"; $button.Size = "$width,$height"
     $button.FlatStyle = 'Flat'; $button.FlatAppearance.BorderColor = $line
     $button.BackColor = $btnBg; $button.ForeColor = $fg; $button.Cursor = [Windows.Forms.Cursors]::Hand
@@ -720,6 +721,29 @@ function Set-PanelButtonAccent($button, [bool]$selected = $true) {
     $button.FlatAppearance.BorderColor = if ($selected) { $activeBorder } else { $line }
 }
 
+function New-PanelToolTip {
+    $toolTip = New-Object Windows.Forms.ToolTip
+    $toolTip.InitialDelay = 400; $toolTip.AutoPopDelay = 15000
+    if ([Windows.Forms.SystemInformation]::HighContrast) { return $toolTip }
+    $toolTip.BackColor = $btnBg; $toolTip.ForeColor = $fg; $toolTip.OwnerDraw = $true
+    # Measure and draw with the same flags so long text wraps across lines.
+    $toolTip.Add_Popup({
+        param($sender, $e)
+        $flags = [Windows.Forms.TextFormatFlags]'WordBreak, NoPrefix'
+        $size = [Windows.Forms.TextRenderer]::MeasureText($sender.GetToolTip($e.AssociatedControl),
+            $e.AssociatedControl.Font, [Drawing.Size]::new(490, 0), $flags)
+        $e.ToolTipSize = [Drawing.Size]::new(($size.Width + 12), ($size.Height + 10))
+    })
+    $toolTip.Add_Draw({
+        param($sender, $e)
+        $e.DrawBackground(); $e.DrawBorder()
+        $area = [Drawing.Rectangle]::Inflate($e.Bounds, -6, -5)
+        $flags = [Windows.Forms.TextFormatFlags]'WordBreak, NoPrefix'
+        [Windows.Forms.TextRenderer]::DrawText($e.Graphics, $e.ToolTipText, $e.AssociatedControl.Font, $area, $fg, $flags)
+    })
+    return $toolTip
+}
+
 $form = New-PanelForm 'PUBG Audio'
 $form.FormBorderStyle = 'FixedToolWindow'
 $form.StartPosition = 'Manual'; $form.ShowInTaskbar = $true
@@ -727,22 +751,7 @@ $panelIconBytes = [Pubg.Win]::CreatePanelIcon($activeFg, $bg)
 $panelIconStream = [IO.MemoryStream]::new($panelIconBytes)
 $panelIcon = [Drawing.Icon]::new($panelIconStream)
 $form.Icon = $panelIcon
-$tips = New-Object Windows.Forms.ToolTip
-$tips.InitialDelay = 400; $tips.AutoPopDelay = 15000
-$tips.BackColor = $btnBg; $tips.ForeColor = $fg; $tips.OwnerDraw = $true
-# The built-in DrawText() puts everything on one line. Size and draw the text here to keep line breaks and wrap long lines.
-$tipFlags = [Windows.Forms.TextFormatFlags]'WordBreak, NoPrefix'
-$tips.Add_Popup({
-    param($sender, $e)
-    $size = [Windows.Forms.TextRenderer]::MeasureText($tips.GetToolTip($e.AssociatedControl), $form.Font, (New-Object Drawing.Size(490, 0)), $tipFlags)
-    $e.ToolTipSize = New-Object Drawing.Size(($size.Width + 12), ($size.Height + 10))
-})
-$tips.Add_Draw({
-    param($sender, $e)
-    $e.DrawBackground(); $e.DrawBorder()
-    $area = New-Object Drawing.Rectangle(($e.Bounds.X + 6), ($e.Bounds.Y + 5), ($e.Bounds.Width - 12), ($e.Bounds.Height - 10))
-    [Windows.Forms.TextRenderer]::DrawText($e.Graphics, $e.ToolTipText, $form.Font, $area, $fg, $tipFlags)
-})
+$tips = New-PanelToolTip
 
 # Allow enough room for the longest preset, its checkmark and button padding.
 $BtnW = 276

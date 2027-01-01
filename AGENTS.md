@@ -8,6 +8,7 @@ PUBG Audio is a Windows PowerShell 5.1 and WinForms preset switcher for Equalize
 | --- | --- |
 | Panel, preset switching, AutoEq picker, blind tests, or health checks | [src/PUBG-Audio.ps1](src/PUBG-Audio.ps1) |
 | Custom preset editor, saved profiles, or EQ response chart | [src/PresetEditor.ps1](src/PresetEditor.ps1), [src/Presets.ps1](src/Presets.ps1), [src/EqCurve.cs](src/EqCurve.cs) |
+| Editor window placement and dark controls | [src/PresetEditorControls.cs](src/PresetEditorControls.cs) |
 | EQ, ReaComp chains, preset names, or which presets appear | [tools/build_presets.ps1](tools/build_presets.ps1). `$PanelIds` sets the membership and order of presets in the panel, blind-test choices, and launcher. |
 | Loudness-match gains | [tools/match_gains.json](tools/match_gains.json), keyed by preset ID. |
 | Setup, repair, Device Selector, or uninstall | [tools/portable_template.cmd](tools/portable_template.cmd) |
