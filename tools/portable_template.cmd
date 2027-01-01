@@ -65,11 +65,16 @@ function Wait-Close([int]$seconds) {
 }
 function Get-ActiveText($apo) {
     $ct = Join-Path $apo.Config 'config.txt'
-    $first = if (Test-Path $ct) { Get-Content $ct -TotalCount 1 } else { '' }
+    $first = if (Test-Path $ct) { Get-Content $ct -Encoding UTF8 -TotalCount 1 } else { '' }
     if ($first -and $first.StartsWith($Marker)) {
         $text = $first.Substring($Marker.Length).Trim()
         if ($text -like 'BLIND*') { return $text }
+        if ($text -like 'PREVIEW *') { return 'Preset editor preview' }
         $id = ($text -split ' ', 2)[0]
+        if ($id -match '^C[0-9a-f]{32}$') {
+            $title = Get-Content (Join-Path $apo.Config "PUBG\$id.txt") -Encoding UTF8 -TotalCount 1 -ErrorAction SilentlyContinue
+            if ($title -match '^# PUBG-Audio custom: (.+)$') { return $Matches[1] }
+        }
         try {
             $manifest = Get-Content (Join-Path $apo.Config 'PUBG\presets.json') -Raw -ErrorAction Stop | ConvertFrom-Json
             $entry = $manifest | Where-Object { $_.Id -eq $id }
@@ -361,7 +366,7 @@ function Invoke-Uninstall {
         [IO.File]::WriteAllText($ct, "# Equalizer APO config (PUBG Audio presets removed)`r`n", $Ascii)
     }
     # Remove only files this installer creates; anything else in the folder stays.
-    $names = @((Get-Payload).Keys) + 'version.txt', 'panel.json', 'blind_log.csv', 'blind_test.json', '_blind_active.txt', 'headset.txt', 'volume.txt', 'autoeq_index.md', 'health.json', 'launcher.txt', 'PUBG-Audio-Panel.ico'
+    $names = @((Get-Payload).Keys) + 'version.txt', 'panel.json', 'blind_log.csv', 'blind_test.json', '_blind_active.txt', '_preview_active.txt', '_preview_restore.json', 'headset.txt', 'volume.txt', 'autoeq_index.md', 'health.json', 'launcher.txt', 'PUBG-Audio-Panel.ico'
     foreach ($n in $names) { Remove-Item (Join-Path $dir $n) -Force -ErrorAction SilentlyContinue }
     foreach ($d in (Join-Path $dir 'backup'), $dir) { if ((Test-Path $d) -and -not (Get-ChildItem $d -Force)) { Remove-Item $d } }
     Say 'PUBG presets removed. Equalizer APO and ReaPlugs stay installed (remove them in Settings > Apps).' 'Green'

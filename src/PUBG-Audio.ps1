@@ -19,17 +19,17 @@
 #>
 param([string]$Preset, [switch]$Announce, [switch]$Quiet, [switch]$Health)
 $ErrorActionPreference = 'Stop'
-$AppVersion = '1.0.6'                               # shown in the panel and launcher; match the GitHub release tag
+$AppVersion = '1.1.0'                               # shown in the panel and launcher; match the GitHub release tag
 $Dir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $ConfigDir = Split-Path -Parent $Dir
 $ApoDir = Split-Path $ConfigDir                     # Equalizer APO install folder
 $ConfigTxt = Join-Path $ConfigDir 'config.txt'
 # PS 5.1 ConvertFrom-Json emits the whole array as ONE object; pipe it through ForEach to flatten.
-$Index = @((Get-Content (Join-Path $Dir 'presets.json') -Raw | ConvertFrom-Json) | ForEach-Object { $_ })
+$BuiltInIndex = @((Get-Content (Join-Path $Dir 'presets.json') -Raw | ConvertFrom-Json) | ForEach-Object { $_ })
 # Older manifests have only IDs. Use their existing order for display numbers.
-for ($i = 0; $i -lt $Index.Count; $i++) {
-    if ($null -eq $Index[$i].Number) {
-        $Index[$i] | Add-Member -NotePropertyName Number -NotePropertyValue $i -Force
+for ($i = 0; $i -lt $BuiltInIndex.Count; $i++) {
+    if ($null -eq $BuiltInIndex[$i].Number) {
+        $BuiltInIndex[$i] | Add-Member -NotePropertyName Number -NotePropertyValue $i -Force
     }
 }
 $PanelState = Join-Path $Dir 'panel.json'
@@ -38,16 +38,22 @@ $BlindSettings = Join-Path $Dir 'blind_test.json'   # last used blind test setti
 $BlindLegacyLog = Join-Path $Dir 'blind_log.csv'    # log of the old one-click "Blind sample" button
 $Utf8 = New-Object Text.UTF8Encoding($false)
 $Marker = '# PUBG-Audio active:'
+. (Join-Path $Dir 'Presets.ps1')
+Update-PresetIndex
 
 function Get-Active {
     if (-not (Test-Path $ConfigTxt)) { return @{ Id = '?'; Text = 'config.txt missing' } }
-    $first = (Get-Content $ConfigTxt -TotalCount 1)
+    $first = (Get-Content -LiteralPath $ConfigTxt -Encoding UTF8 -TotalCount 1)
     if ($first -and $first.StartsWith($Marker)) {
         $rest = $first.Substring($Marker.Length).Trim()
         if ($rest -like 'BLIND*') { return @{ Id = 'blind'; Text = $rest } }
+        if ($rest -like 'PREVIEW *') { return @{ Id = 'preview'; Text = 'Preset editor preview' } }
         $id = ($rest -split ' ')[0]
         $e = $Index | Where-Object { $_.Id -eq $id }
-        if ($e) { return @{ Id = $id; Text = "Preset $($e.Number): $($e.Title)" } }
+        if ($e) {
+            $caption = if ($e.Custom) { $e.Title } else { "Preset $($e.Number): $($e.Title)" }
+            return @{ Id = $id; Text = $caption }
+        }
     }
     return @{ Id = '?'; Text = 'Custom (changed by Peace/Editor?)' }
 }
@@ -68,17 +74,18 @@ function Speak([string]$text, [switch]$Async) {
 function Set-Preset([string]$id) {
     $e = $Index | Where-Object { $_.Id -eq $id }
     if (-not $e) { throw "Unknown preset '$id'" }
+    if (-not [IO.File]::Exists((Join-Path $Dir $e.File))) { throw "The preset file for '$($e.Title)' is missing." }
     $text = "$Marker $($e.Id) $($e.Title)`r`nInclude: PUBG\$($e.File)`r`n"
-    [IO.File]::WriteAllText($ConfigTxt, $text, $Utf8)
+    Write-PresetFile $ConfigTxt ($Utf8.GetBytes($text))
     return $e
 }
 
 # Blind sample: config.txt only says "BLIND sample N" and includes _blind_active.txt, a copy of the
 # preset, so neither the panel nor config.txt gives the preset away. The copy leaves out the volume
-# slider: samples play loudness-matched, since a louder one tends to be rated better.
+# slider. Built-in samples use their matched gain, and custom samples use their saved trim.
 function Set-BlindSample($entry, [int]$n) {
     if (-not $entry -or -not $entry.File) { throw "Blind sample $n has no preset." }
-    $lines = @(Get-Content (Join-Path $Dir $entry.File) | Where-Object { $_ -notmatch '^\s*Include:\s*volume\.txt\s*$' })
+    $lines = @(Get-Content (Join-Path $Dir $entry.File) -Encoding UTF8 | Where-Object { $_ -notmatch '^\s*Include:\s*volume\.txt\s*$' })
     [IO.File]::WriteAllLines((Join-Path $Dir '_blind_active.txt'), [string[]]$lines, $Utf8)
     [IO.File]::WriteAllText($ConfigTxt, "$Marker BLIND sample $n`r`nInclude: PUBG\_blind_active.txt`r`n", $Utf8)
 }
@@ -123,7 +130,7 @@ function Get-BlindSummary($rows) {
         $cur = $Index | Where-Object { $_.Title -eq $title } | Select-Object -First 1
         $m = if ($r.Count) { $r | Measure-Object -Average -Minimum -Maximum } else { $null }
         [pscustomobject]@{
-            Name    = $(if ($cur) { "$($cur.Number)  $title" } else { "$title (removed)" })
+            Name    = $(if ($cur) { Get-PresetLabel $cur } else { "$title (removed)" })
             Tests   = @($g.Group | ForEach-Object { $_.Test } | Select-Object -Unique).Count
             Plays   = $g.Count
             Rated   = $r.Count
@@ -396,13 +403,15 @@ function Get-AudioHealth {
 
 # ---------- command-line mode ----------
 if ($Health) { Get-AudioHealth | ConvertTo-Json -Depth 4 -Compress; exit }
-if ($Preset) { $e = Set-Preset $Preset; Speak "Preset $($e.Number). $($e.Title)"; exit }
+if ($Preset) { $e = Set-Preset $Preset; Speak ((Get-Active).Text -replace 'Preset (\d+):', 'Preset $1.'); exit }
 if ($Announce) { $a = Get-Active; Speak ($a.Text -replace 'Preset (\d+):', 'Preset $1.'); exit }
 
 # ---------- panel ----------
 # Single instance: one panel is enough (PUBG-Audio.cmd reports "already open").
 $mutex = New-Object Threading.Mutex($false, 'Local\PUBG-Audio-Panel')
 if (-not $mutex.WaitOne(0)) { exit }
+Restore-PresetPreview
+. (Join-Path $Dir 'PresetEditor.ps1')
 
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 if (-not ('Pubg.Win' -as [type])) {
@@ -737,7 +746,7 @@ $tips.Add_Draw({
 
 # Allow enough room for the longest preset, its checkmark and button padding.
 $BtnW = 276
-foreach ($e in $Index) {
+foreach ($e in $BuiltInIndex) {
     $text = '{0}  {1}  {2}' -f $e.Number, $e.Title, $checkmark
     $BtnW = [math]::Max($BtnW, [Windows.Forms.TextRenderer]::MeasureText($text, $form.Font).Width + 32)
 }
@@ -763,12 +772,46 @@ function New-Btn([string]$text, [int]$left, [int]$top, [int]$width, [int]$height
     if ($tip) { $tips.SetToolTip($b, $tip) }
     return $b
 }
-foreach ($e in $Index) {
+foreach ($e in $BuiltInIndex) {
     $b = New-Btn '' $margin $y $BtnW 36 { [void](Set-Preset $this.Tag.Id); Update-Panel } $e.Desc
     $b.Tag = $e
     $buttons[$e.Id] = $b
     $y += 36 + $gap
 }
+$customPicker = New-Object Windows.Forms.ComboBox
+$customPicker.Location = "$margin,$($y + 3)"
+$customPicker.Size = "$($BtnW - 118),30"
+$customPicker.DropDownStyle = 'DropDownList'
+$customPicker.DropDownWidth = 350
+$customPicker.MaxDropDownItems = 12
+$customPicker.BackColor = $btnBg; $customPicker.ForeColor = $fg
+$customPicker.AccessibleName = 'My presets'
+$customPicker.DisplayMember = 'Title'
+$customPicker.Add_SelectionChangeCommitted({
+    if ($this.SelectedItem.Id) {
+        try { [void](Set-Preset $this.SelectedItem.Id) }
+        catch { [void](Show-PanelMessage $_.Exception.Message -Title 'Could not activate preset') }
+    }
+    Update-Panel
+})
+$form.Controls.Add($customPicker)
+$btnCustomize = New-Btn 'Customize...' ($margin + $BtnW - 110) $y 110 34 {
+    Save-Volume
+    try { Show-PresetEditor }
+    catch { [void](Show-PanelMessage $_.Exception.Message -Title 'Could not open preset editor') }
+    finally { Update-CustomPicker; Update-Panel }
+} 'Edit an existing preset, compare EQ curves, and save a custom preset.'
+function Update-CustomPicker {
+    $customPicker.BeginUpdate()
+    $customPicker.Items.Clear()
+    [void]$customPicker.Items.Add([pscustomobject]@{ Id = ''; Title = 'My presets...' })
+    foreach ($entry in $Index | Where-Object Custom) { [void]$customPicker.Items.Add($entry) }
+    $customPicker.SelectedIndex = 0
+    $customPicker.Enabled = $customPicker.Items.Count -gt 1
+    $customPicker.EndUpdate()
+}
+Update-CustomPicker
+$y += 36 + $gap
 $y += 6
 $volumeTip = @(
     'Preset volume compared to normal sound (Bypass).'
@@ -1078,6 +1121,11 @@ function Invoke-Update {
 
 function Update-Panel {
     $a = Get-Active
+    $customIndex = 0
+    for ($i = 1; $i -lt $customPicker.Items.Count; $i++) {
+        if ($customPicker.Items[$i].Id -eq $a.Id) { $customIndex = $i; break }
+    }
+    if ($customPicker.SelectedIndex -ne $customIndex) { $customPicker.SelectedIndex = $customIndex }
     foreach ($b in $buttons.Values) {
         $selected = $b.Tag.Id -eq $a.Id
         $name = '{0}  {1}' -f $b.Tag.Number, $b.Tag.Title
@@ -1088,9 +1136,9 @@ function Update-Panel {
     $testing = $a.Id -eq 'blind'
     $btnBlind.BackColor = if ($testing) { $blindBg } else { $actionBg }
     $btnBlind.ForeColor = if ($testing) { $warnFg } else { $fg }
-    $status = $a.Text -replace '^Preset ', ''
+    $status = if ($a.Id -match $CustomPresetPattern) { $a.Text } else { $a.Text -replace '^Preset (?=\d+:)', '' }
     if ($tips.GetToolTip($lbl) -ne $status) {
-        $lbl.Text = if ($status.StartsWith('Custom (')) { 'Custom' } else { $status }
+        $lbl.Text = if ($a.Id -eq '?' -and $status.StartsWith('Custom (')) { 'Custom' } else { $status }
         $tips.SetToolTip($lbl, $status)
     }
     $lbl.ForeColor = if ($testing) { $warnFg } else { $fg }
@@ -1285,13 +1333,16 @@ function Show-BlindTest {
     # --- settings ---
     $pSet = & $mkPanel
     [void](& $mkLbl $pSet 'Presets in the test' 12 12 $W 22 $true)
-    $checks = @{}
-    $y = 36
+    $poolList = New-Object Windows.Forms.CheckedListBox
+    $poolList.Location = '12,36'; $poolList.Size = "$W,223"; $poolList.IntegralHeight = $false
+    $poolList.BackColor = $btnBg; $poolList.ForeColor = $fg; $poolList.CheckOnClick = $true
+    $poolList.AccessibleName = 'Presets in the test'
+    $poolList.DisplayMember = 'Label'
     foreach ($e in $Index) {
-        $c = & $mkChk $pSet ("{0}   {1}" -f $e.Number, $e.Title) 16 $y ($W - 4)
-        $c.Checked = $cfg.Pool -contains $e.Id; $tips.SetToolTip($c, $e.Desc); $checks[$e.Id] = $c; $y += 25
+        [void]$poolList.Items.Add([pscustomobject]@{ Id = $e.Id; Label = (Get-PresetLabel $e) }, ($cfg.Pool -contains $e.Id))
     }
-    $y += 8
+    $pSet.Controls.Add($poolList)
+    $y = 269
     [void](& $mkLbl $pSet 'Time per sample' 12 ($y + 3) 150 22 $false)
     $numSec = & $mkNum $pSet 170 $y 10 600 10 $cfg.Seconds
     [void](& $mkLbl $pSet 'seconds' 248 ($y + 3) 150 22 $true)
@@ -1316,7 +1367,7 @@ function Show-BlindTest {
     $y += 46
     [void](& $mkLbl $pSet 'After the test' 12 ($y + 3) 150 22 $false)
     $afterIds = @('prev') + @($Index | ForEach-Object { $_.Id })
-    $afterNames = @('Go back to the previous preset') + @($Index | ForEach-Object { "Switch to {0}  {1}" -f $_.Number, $_.Title })
+    $afterNames = @('Go back to the previous preset') + @($Index | ForEach-Object { 'Switch to ' + (Get-PresetLabel $_) })
     $cmbAfter = & $mkCombo $pSet 170 $y ($W - 158) $afterNames ([array]::IndexOf($afterIds, [string]$cfg.After))
     $y += 44
     $btnStart = & $mkBtn $pSet 'Start' 12 $y 136 34
@@ -1397,19 +1448,18 @@ function Show-BlindTest {
         $dlg.ClientSize = New-Object Drawing.Size(($W + 24), $h)
     }
     function Get-BlindModText { [string]$cmbMod.SelectedItem }
-    function Update-BlindTotal {
+    function Update-BlindTotal([int]$n = $poolList.CheckedItems.Count) {
         $mod = Get-BlindModText
         $lblKeys.Text = if ($chkHk.Checked) { "$mod + F1-F5 rate 1-5,  F9 pause/resume,  F10 skip,  F12 status.`r`nHotkeys are active only while a test runs." }
                         else { 'Hotkeys off: rate by clicking in this window.' }
         $numVol.Enabled = $chkVoice.Checked; $cmbMod.Enabled = $chkHk.Checked
-        $n = @($checks.Keys | Where-Object { $checks[$_].Checked }).Count
         if ($n -lt 2) { $lblTotal.Text = 'Tick at least 2 presets.'; $lblTotal.ForeColor = $warnFg; $btnStart.Enabled = $false; return }
         $count = $n * [int]$numRounds.Value; $sec = $count * [int]$numSec.Value
         $len = if ($sec -lt 120) { "$sec seconds" } else { '{0:0} minutes' -f ($sec / 60) }
         $lblTotal.Text = "$count samples, about $len"; $lblTotal.ForeColor = $dim; $btnStart.Enabled = $true
     }
     function Save-BlindSettings {
-        $cfg.Pool = @($Index | Where-Object { $checks[$_.Id].Checked } | ForEach-Object { $_.Id })
+        $cfg.Pool = @($poolList.CheckedItems | ForEach-Object { $_.Id })
         $cfg.Seconds = [int]$numSec.Value; $cfg.Rounds = [int]$numRounds.Value
         $cfg.Voice = $chkVoice.Checked; $cfg.Volume = [int]$numVol.Value
         $cfg.Hotkeys = $chkHk.Checked; $cfg.Modifier = Get-BlindModText; $cfg.After = $afterIds[$cmbAfter.SelectedIndex]
@@ -1463,7 +1513,7 @@ function Show-BlindTest {
         if ($i -ge $bt.Order.Count) { Stop-BlindTest; return }
         $id = $bt.Order[$i]; $e = $Index | Where-Object { $_.Id -eq $id }; $n = $i + 1
         Set-BlindSample $e $n
-        $bt.Samples.Add(@{ N = $n; Id = $e.Id; Number = $e.Number; Title = $e.Title; Rating = 0; Note = ''; Start = (Get-Date); Played = 0.0 })
+        $bt.Samples.Add(@{ N = $n; Id = $e.Id; Label = (Get-PresetLabel $e); Title = $e.Title; Rating = 0; Note = ''; Start = (Get-Date); Played = 0.0 })
         $it = New-Object Windows.Forms.ListViewItem("Sample $n")
         [void]$it.SubItems.Add('-'); [void]$it.SubItems.Add(''); [void]$lvRun.Items.Add($it)
         $bt.Left = [double]$bt.Seconds; $bt.Last = [DateTime]::UtcNow
@@ -1551,7 +1601,7 @@ function Show-BlindTest {
         }
         foreach ($s in $bt.Samples) {
             $it = New-Object Windows.Forms.ListViewItem("$($s.N)")
-            [void]$it.SubItems.Add("$($s.Number)  $($s.Title)"); [void]$it.SubItems.Add((Get-RatingText $s.Rating))
+            [void]$it.SubItems.Add($s.Label); [void]$it.SubItems.Add((Get-RatingText $s.Rating))
             [void]$it.SubItems.Add($s.Note); [void]$lvDet.Items.Add($it)
         }
         $lblSaved.Text = if (Test-Path $bt.File) { 'Saved in the results folder: ' + (Split-Path $bt.File -Leaf) } else { "Results $($bt.File)" }
@@ -1618,7 +1668,13 @@ function Show-BlindTest {
     $tm.Interval = 250
     $tm.Add_Tick({ try { Add-BlindElapsed; if ($bt.Running) { if ($bt.Left -le 0) { Step-BlindNext } else { Update-BlindRun } } } catch { } })
 
-    foreach ($c in $checks.Values) { $c.Add_CheckedChanged({ Update-BlindTotal }) }
+    $poolList.Add_ItemCheck({
+        param($sender, $eventArgs)
+        $count = $sender.CheckedItems.Count
+        if ($eventArgs.NewValue -eq 'Checked') { $count++ }
+        elseif ($eventArgs.CurrentValue -eq 'Checked') { $count-- }
+        Update-BlindTotal $count
+    })
     $numSec.Add_ValueChanged({ Update-BlindTotal }); $numRounds.Add_ValueChanged({ Update-BlindTotal })
     $chkVoice.Add_CheckedChanged({ Update-BlindTotal }); $chkHk.Add_CheckedChanged({ Update-BlindTotal })
     $cmbMod.Add_SelectedIndexChanged({ Update-BlindTotal })
@@ -1679,7 +1735,8 @@ if (-not $pt) {
     # Default: right edge of a secondary monitor if there is one, else the primary.
     $scr = [Windows.Forms.Screen]::AllScreens | Where-Object { -not $_.Primary } | Select-Object -First 1
     if (-not $scr) { $scr = [Windows.Forms.Screen]::PrimaryScreen }
-    $pt = New-Object Drawing.Point(($scr.WorkingArea.Right - $form.Width - 20), ($scr.WorkingArea.Top + 80))
+    $top = [math]::Max($scr.WorkingArea.Top, [math]::Min($scr.WorkingArea.Top + 80, $scr.WorkingArea.Bottom - $form.Height))
+    $pt = New-Object Drawing.Point(($scr.WorkingArea.Right - $form.Width - 20), $top)
 }
 $form.Location = $pt
 

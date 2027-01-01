@@ -7,6 +7,7 @@ PUBG Audio is a Windows PowerShell 5.1 and WinForms preset switcher for Equalize
 | Change | Edit |
 | --- | --- |
 | Panel, preset switching, AutoEq picker, blind tests, or health checks | [src/PUBG-Audio.ps1](src/PUBG-Audio.ps1) |
+| Custom preset editor, saved profiles, or EQ response chart | [src/PresetEditor.ps1](src/PresetEditor.ps1), [src/Presets.ps1](src/Presets.ps1), [src/EqCurve.cs](src/EqCurve.cs) |
 | EQ, ReaComp chains, preset names, or which presets appear | [tools/build_presets.ps1](tools/build_presets.ps1). `$PanelIds` sets the membership and order of presets in the panel, blind-test choices, and launcher. |
 | Loudness-match gains | [tools/match_gains.json](tools/match_gains.json), keyed by preset ID. |
 | Setup, repair, Device Selector, or uninstall | [tools/portable_template.cmd](tools/portable_template.cmd) |
@@ -37,6 +38,10 @@ Regenerate `PUBG-Audio.cmd`, `presets/presets.json`, and the numbered preset fil
 - Presets 1–8 include `headset.txt` before their game EQ or compressor. The launcher creates the installed `headset.txt` if missing and preserves an existing selection during repair. `presets/headset.txt` is the local measurement input. They also include `volume.txt` (the panel's volume slider, -10 to +10 dB) between the match gain and the limiter. The launcher creates and preserves it the same way, blind samples leave it out, and `build_presets.ps1` resets the local `presets/volume.txt` to 0 dB for measurements. Preserve stereo-linked compression and the final limiter when changing the processed chains.
 - The launcher repairs payload drift on launch. If the panel was already open, reopen it to pick up source or manifest changes. The panel defaults to Bypass on close. Blind results live in `config/PUBG/blind/` and are grouped by preset title because IDs have changed. Renaming a title affects grouping with earlier results.
 - The panel's `-Health` switch outputs JSON and may update `health.json`. Restart detection compares the currently hooked outputs with the per-boot snapshot. Device Selector can rewrite registry entries even when the selection stays the same.
+
+Custom presets are discovered from C<guid>.txt files alongside the built-in manifest. Keep
+these files outside the launcher payload. The editor uses _preview_active.txt and
+_preview_restore.json to restore the previous config after an interrupted preview.
 
 ## Verify without changing live audio
 

@@ -19,6 +19,9 @@ if (-not ($index | Where-Object { $_.Id -eq '0' })) { throw 'presets.json has no
 
 $sources = [ordered]@{ 'PUBG-Audio.ps1' = (Join-Path $root 'src\PUBG-Audio.ps1'); 'presets.json' = (Join-Path $presetDir 'presets.json') }
 foreach ($e in $index) { $sources[$e.File] = Join-Path $presetDir $e.File }
+foreach ($name in 'Presets.ps1', 'PresetEditor.ps1', 'EqCurve.cs') {
+    $sources[$name] = Join-Path (Join-Path $root 'src') $name
+}
 $names = @($sources.Keys)
 $sb = New-Object Text.StringBuilder
 foreach ($n in $names) {

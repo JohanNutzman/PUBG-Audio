@@ -47,7 +47,7 @@ panel. The active preset, volume and headset correction are kept. If anything fa
 
 SWITCHING PRESETS (1 = start here)
 -------
-The processed presets are loudness-matched to Bypass and end with a -1 dBFS limiter.
+The built-in processed presets are loudness-matched to Bypass and end with a -1 dBFS limiter.
 The compressor presets (panel 1, 2, 3, 5) and Kredozzz EQ (6) are matched at normal game level
 (steady noise at -20 dBFS), since 2026-12-27. With the compressor presets, louder sounds come
 out quieter than Bypass and quieter sounds louder.
@@ -84,6 +84,23 @@ Hover a panel button for its full description.
   Hidden presets (generated in presets\ here, not installed): T1-T5 and T7-T10.
   To bring one back: add its id to $PanelIds in tools\build_presets.ps1, run it,
   double-click PUBG-Audio.cmd.
+
+CUSTOM PRESETS
+--------------
+Open Customize... and choose any built-in or saved preset in Start from. Bypass gives
+you an empty EQ and compressor. The EQ graph overlays the starting preset and
+your draft from 20 Hz to 20 kHz. The graph shows game EQ at a 48 kHz reference.
+  - Add, disable, remove, or reset EQ bands. The editor supports graphic points,
+    bell, shelf, and pass filters. Copy EQ or compressor settings from another preset.
+  - Adjust ReaComp in dB, Hz, and milliseconds. The Output tab controls whether
+    this preset uses the shared headset correction and main-panel volume. Each
+    custom preset has its own output trim and a final -1 dBFS limiter.
+  - Use A and B to listen to the starting preset and draft. Use output trim to
+    compare them at a similar loudness. Stop preview or close the editor to
+    return to your previous audio. Save & apply activates your saved preset.
+  - Find saved presets under My presets and in the Blind test list. Open a saved
+    preset in Customize to edit, rename, copy, or delete it. User presets survive
+    launcher updates and repairs.
 
 VOLUME SLIDER (v1.0.4 and later)
 --------------------------------
@@ -168,6 +185,7 @@ FILES
     tools\                         build_presets, build_portable, measure_presets, template
     backup\                        config folder copy from before Peace was uninstalled
   Installed copy:   C:\Program Files\EqualizerAPO\config\PUBG\  (+ version.txt = build id)
+  Custom presets:   C*.txt files in the installed PUBG folder, with stable IDs
   Active selection: C:\Program Files\EqualizerAPO\config\config.txt
   Blind test results: C:\Program Files\EqualizerAPO\config\PUBG\blind\  (one CSV per test)
 
@@ -215,6 +233,7 @@ TEST PROTOCOL
 BLIND TEST
 ----------
 Panel "Blind test..." opens its own window (the main panel waits until it closes).
+  Custom presets play with their saved output trim.
   Settings (remembered): which presets take part (1-3 checked on first use),
     time per sample (10 s - 10 min, default 2 min), rounds (each preset once per round),
     voice at each switch + volume, hotkeys + modifier, what to play after the test.
