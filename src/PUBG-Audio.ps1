@@ -19,7 +19,7 @@
 #>
 param([string]$Preset, [switch]$Announce, [switch]$Quiet, [switch]$Health)
 $ErrorActionPreference = 'Stop'
-$AppVersion = '1.0.4'                               # shown in the panel and launcher; match the GitHub release tag
+$AppVersion = '1.0.5'                               # shown in the panel and launcher; match the GitHub release tag
 $Dir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $ConfigDir = Split-Path -Parent $Dir
 $ApoDir = Split-Path $ConfigDir                     # Equalizer APO install folder
@@ -560,6 +560,54 @@ namespace Pubg {
         }
     }
 
+    // TrackBar with its own colors. Windows draws the handle almost black while the mouse is over it,
+    // which makes it disappear on the dark panel. High contrast keeps the Windows drawing.
+    public sealed class Slider : TrackBar {
+        public Color LineColor = Color.Gray;
+        public Color ThumbColor = Color.White;
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct NotifyHeader { public IntPtr Window; public IntPtr Id; public int Code; }
+
+        // The header stays a nested struct: in 64-bit it is padded to 24 bytes.
+        [StructLayout(LayoutKind.Sequential)]
+        private struct CustomDraw {
+            public NotifyHeader Header;
+            public int Stage; public IntPtr Dc;
+            public int Left, Top, Right, Bottom;
+            public IntPtr Item; public int State; public IntPtr Param;
+        }
+
+        protected override void WndProc(ref Message m) {
+            // WM_NOTIFY sent back to the control by its parent, with NM_CUSTOMDRAW.
+            if (m.Msg == 0x204E && !SystemInformation.HighContrast) {
+                var draw = (CustomDraw)Marshal.PtrToStructure(m.LParam, typeof(CustomDraw));
+                if (draw.Header.Code == -12) {
+                    if (draw.Stage == 1) { m.Result = (IntPtr)0x20; return; } // Before painting: ask for each part
+                    if (draw.Stage == 0x10001) {
+                        int part = draw.Item.ToInt32(); // 2 handle, 3 line
+                        if (part == 2 || part == 3) {
+                            var area = Rectangle.FromLTRB(draw.Left, draw.Top, draw.Right, draw.Bottom);
+                            using (var graphics = Graphics.FromHdc(draw.Dc)) { DrawPart(graphics, area, part == 2); }
+                            m.Result = (IntPtr)4; // Skip the Windows drawing
+                            return;
+                        }
+                    }
+                }
+            }
+            base.WndProc(ref m);
+        }
+
+        private void DrawPart(Graphics graphics, Rectangle area, bool thumb) {
+            using (var brush = new SolidBrush(thumb ? ThumbColor : LineColor)) {
+                if (!thumb) { graphics.FillRectangle(brush, area); return; }
+                graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                float size = Math.Min(area.Width, area.Height) + 2;
+                graphics.FillEllipse(brush, area.Left + (area.Width - size) / 2, area.Top + (area.Height - size) / 2, size, size);
+            }
+        }
+    }
+
     public sealed class MenuColors : ProfessionalColorTable {
         private readonly Color background;
         private readonly Color border;
@@ -642,7 +690,19 @@ $form.Icon = $panelIcon
 $tips = New-Object Windows.Forms.ToolTip
 $tips.InitialDelay = 400; $tips.AutoPopDelay = 15000
 $tips.BackColor = $btnBg; $tips.ForeColor = $fg; $tips.OwnerDraw = $true
-$tips.Add_Draw({ param($sender, $e) $e.DrawBackground(); $e.DrawBorder(); $e.DrawText() })
+# The built-in DrawText() puts everything on one line. Size and draw the text here to keep line breaks and wrap long lines.
+$tipFlags = [Windows.Forms.TextFormatFlags]'WordBreak, NoPrefix'
+$tips.Add_Popup({
+    param($sender, $e)
+    $size = [Windows.Forms.TextRenderer]::MeasureText($tips.GetToolTip($e.AssociatedControl), $form.Font, (New-Object Drawing.Size(490, 0)), $tipFlags)
+    $e.ToolTipSize = New-Object Drawing.Size(($size.Width + 12), ($size.Height + 10))
+})
+$tips.Add_Draw({
+    param($sender, $e)
+    $e.DrawBackground(); $e.DrawBorder()
+    $area = New-Object Drawing.Rectangle(($e.Bounds.X + 6), ($e.Bounds.Y + 5), ($e.Bounds.Width - 12), ($e.Bounds.Height - 10))
+    [Windows.Forms.TextRenderer]::DrawText($e.Graphics, $e.ToolTipText, $form.Font, $area, $fg, $tipFlags)
+})
 
 # Allow enough room for the longest preset, its checkmark and button padding.
 $BtnW = 276
@@ -683,7 +743,10 @@ $volumeTip = @(
     'Makes the presets louder or quieter than your normal sound (0 Bypass),'
     'so you do not have to change the Windows volume when you play.'
     ''
-    '0 dB = about as loud as normal. +10 dB = about twice as loud. -10 dB = about half.'
+    '0 dB = about as loud as normal'
+    '+10 dB = about twice as loud'
+    '-10 dB = about half as loud'
+    ''
     'One setting for all presets. High settings can squash gunshots a bit.'
     'Bypass and blind tests are not affected.'
     ''
@@ -695,7 +758,8 @@ $lblVolume.Location = "$margin,$y"; $lblVolume.Size = "$($BtnW - 80),22"
 $lblVolumeDb = New-Object Windows.Forms.Label
 $lblVolumeDb.TextAlign = 'MiddleRight'; $lblVolumeDb.Location = "$($margin + $BtnW - 80),$y"; $lblVolumeDb.Size = '80,22'
 $y += 22
-$trkVolume = New-Object Windows.Forms.TrackBar
+$trkVolume = New-Object Pubg.Slider
+$trkVolume.LineColor = $dim; $trkVolume.ThumbColor = $activeFg
 $trkVolume.AutoSize = $false; $trkVolume.TickStyle = 'None'; $trkVolume.BackColor = $bg
 $trkVolume.Minimum = -$VolumeMax; $trkVolume.Maximum = $VolumeMax; $trkVolume.SmallChange = 1; $trkVolume.LargeChange = 1
 $trkVolume.Location = "$margin,$y"; $trkVolume.Size = "$BtnW,28"
