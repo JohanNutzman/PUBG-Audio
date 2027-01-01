@@ -19,7 +19,7 @@
 #>
 param([string]$Preset, [switch]$Announce, [switch]$Quiet, [switch]$Health)
 $ErrorActionPreference = 'Stop'
-$AppVersion = '1.0.5'                               # shown in the panel and launcher; match the GitHub release tag
+$AppVersion = '1.0.6'                               # shown in the panel and launcher; match the GitHub release tag
 $Dir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $ConfigDir = Split-Path -Parent $Dir
 $ApoDir = Split-Path $ConfigDir                     # Equalizer APO install folder
@@ -564,7 +564,16 @@ namespace Pubg {
     // which makes it disappear on the dark panel. High contrast keeps the Windows drawing.
     public sealed class Slider : TrackBar {
         public Color LineColor = Color.Gray;
+        public Color FillColor = Color.Green;  // From the middle (0) to the handle
+        public Color MarkColor = Color.Silver; // Tick in the middle
         public Color ThumbColor = Color.White;
+        private float lineY;
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct Area { public int Left, Top, Right, Bottom; }
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr w, out Area l);
 
         [StructLayout(LayoutKind.Sequential)]
         private struct NotifyHeader { public IntPtr Window; public IntPtr Id; public int Code; }
@@ -598,12 +607,34 @@ namespace Pubg {
             base.WndProc(ref m);
         }
 
+        // The ring and the colored line reach outside the area Windows repaints when the handle moves.
+        protected override void OnValueChanged(EventArgs e) {
+            Invalidate();
+            base.OnValueChanged(e);
+        }
+
         private void DrawPart(Graphics graphics, Rectangle area, bool thumb) {
-            using (var brush = new SolidBrush(thumb ? ThumbColor : LineColor)) {
-                if (!thumb) { graphics.FillRectangle(brush, area); return; }
-                graphics.SmoothingMode = SmoothingMode.AntiAlias;
-                float size = Math.Min(area.Width, area.Height) + 2;
-                graphics.FillEllipse(brush, area.Left + (area.Width - size) / 2, area.Top + (area.Height - size) / 2, size, size);
+            graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            float x = area.Left + area.Width / 2f;
+            if (thumb) {
+                using (var center = new SolidBrush(BackColor))
+                using (var ring = new Pen(ThumbColor, 2.5f)) {
+                    graphics.FillEllipse(center, x - 7, lineY - 7, 14, 14);
+                    graphics.DrawEllipse(ring, x - 7, lineY - 7, 14, 14);
+                }
+                return;
+            }
+            // Windows draws the line first, then the handle. Here x is the middle of the line.
+            lineY = area.Top + area.Height / 2f;
+            Area handle;
+            SendMessage(Handle, 0x419, IntPtr.Zero, out handle); // TBM_GETTHUMBRECT
+            using (var line = new Pen(LineColor, 4))
+            using (var fill = new Pen(FillColor, 4))
+            using (var mark = new Pen(MarkColor, 2)) {
+                line.StartCap = line.EndCap = LineCap.Round;
+                graphics.DrawLine(line, area.Left + 2, lineY, area.Right - 2, lineY);
+                graphics.DrawLine(fill, x, lineY, (handle.Left + handle.Right) / 2f, lineY);
+                graphics.DrawLine(mark, x, lineY - 6, x, lineY + 6);
             }
         }
     }
@@ -740,17 +771,10 @@ foreach ($e in $Index) {
 }
 $y += 6
 $volumeTip = @(
-    'Makes the presets louder or quieter than your normal sound (0 Bypass),'
-    'so you do not have to change the Windows volume when you play.'
-    ''
-    '0 dB = about as loud as normal'
-    '+10 dB = about twice as loud'
-    '-10 dB = about half as loud'
-    ''
-    'One setting for all presets. High settings can squash gunshots a bit.'
-    'Bypass and blind tests are not affected.'
-    ''
-    'Double-click to go back to 0 dB.'
+    'Preset volume compared to normal sound (Bypass).'
+    '+10 dB is about twice as loud, -10 dB about half.'
+    'High settings can squash gunshots.'
+    'Double-click to reset to 0 dB.'
 ) -join "`r`n"
 $lblVolume = New-Object Windows.Forms.Label
 $lblVolume.Text = 'Volume vs normal sound'; $lblVolume.ForeColor = $dim; $lblVolume.TextAlign = 'MiddleLeft'
@@ -759,7 +783,7 @@ $lblVolumeDb = New-Object Windows.Forms.Label
 $lblVolumeDb.TextAlign = 'MiddleRight'; $lblVolumeDb.Location = "$($margin + $BtnW - 80),$y"; $lblVolumeDb.Size = '80,22'
 $y += 22
 $trkVolume = New-Object Pubg.Slider
-$trkVolume.LineColor = $dim; $trkVolume.ThumbColor = $activeFg
+$trkVolume.LineColor = $line; $trkVolume.FillColor = $activeBorder; $trkVolume.MarkColor = $dim; $trkVolume.ThumbColor = $activeFg
 $trkVolume.AutoSize = $false; $trkVolume.TickStyle = 'None'; $trkVolume.BackColor = $bg
 $trkVolume.Minimum = -$VolumeMax; $trkVolume.Maximum = $VolumeMax; $trkVolume.SmallChange = 1; $trkVolume.LargeChange = 1
 $trkVolume.Location = "$margin,$y"; $trkVolume.Size = "$BtnW,28"
