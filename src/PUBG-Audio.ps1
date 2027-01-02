@@ -19,7 +19,7 @@
 #>
 param([string]$Preset, [switch]$Announce, [switch]$Quiet, [switch]$Health)
 $ErrorActionPreference = 'Stop'
-$AppVersion = '1.1.1'                               # shown in the panel and launcher; match the GitHub release tag
+$AppVersion = '1.1.2'                               # shown in the panel and launcher; match the GitHub release tag
 $Dir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $ConfigDir = Split-Path -Parent $Dir
 $ApoDir = Split-Path $ConfigDir                     # Equalizer APO install folder
@@ -670,38 +670,61 @@ namespace Pubg {
 '@
 }
 [Windows.Forms.Application]::EnableVisualStyles()
+if (-not ('Pubg.EqCurve' -as [type])) {
+    $editorSources = @((Join-Path $Dir 'EqCurve.cs'), (Join-Path $Dir 'PresetEditorControls.cs'))
+    Add-Type -Path $editorSources -ReferencedAssemblies System.Drawing, System.Windows.Forms
+}
 
-$bg = [Drawing.Color]::FromArgb(21, 25, 27); $fg = [Drawing.Color]::FromArgb(234, 239, 236)
-$btnBg = [Drawing.Color]::FromArgb(34, 40, 43); $dim = [Drawing.Color]::FromArgb(173, 185, 180)
-$line = [Drawing.Color]::FromArgb(54, 64, 63); $actionBg = [Drawing.Color]::FromArgb(27, 33, 35)
-$activeBg = [Drawing.Color]::FromArgb(39, 61, 52); $activeFg = [Drawing.Color]::FromArgb(168, 229, 188)
-$activeBorder = [Drawing.Color]::FromArgb(86, 132, 108)
-$blindBg = [Drawing.Color]::FromArgb(68, 51, 30); $warnFg = [Drawing.Color]::FromArgb(248, 200, 133)
+function Get-PanelPalette([bool]$light) {
+    $colors = if ($light) {
+        @{
+            Background = '#F4F7F5'; Text = '#1E2C25'; Button = '#FFFFFF'; MutedText = '#485B51'
+            Border = '#A3B4AA'; Surface = '#EBF0ED'; Track = '#788E80'
+            Selected = '#DCEFE3'; AccentText = '#195F3B'; AccentBorder = '#3D805B'
+            WarningBackground = '#FFF0D7'; WarningText = '#78440D'
+        }
+    } else {
+        @{
+            Background = '#15191B'; Text = '#EAEFEC'; Button = '#22282B'; MutedText = '#ADB9B4'
+            Border = '#36403F'; Surface = '#1B2123'; Track = '#36403F'
+            Selected = '#273D34'; AccentText = '#A8E5BC'; AccentBorder = '#56846C'
+            WarningBackground = '#44331E'; WarningText = '#F8C885'
+        }
+    }
+    foreach ($name in @($colors.Keys)) { $colors[$name] = [Drawing.ColorTranslator]::FromHtml($colors[$name]) }
+    return $colors
+}
+
+$panelSettings = try { Get-Content -LiteralPath $PanelState -Raw -ErrorAction Stop | ConvertFrom-Json } catch { $null }
+$script:LightMode = $panelSettings.Theme -eq 'Light'
+$script:Palette = Get-PanelPalette $LightMode
 $checkmark = [char]0x2713
 $margin = 14
 $gap = 6
 
 $panelFont = New-Object Drawing.Font('Segoe UI', 10)
+function Set-PanelCaption($window) {
+    if ([Windows.Forms.SystemInformation]::HighContrast) { return }
+    $hwnd = $window.Handle
+    $darkMode = [int](-not $LightMode)
+    [void][Pubg.Win]::DwmSetWindowAttribute($hwnd, [Pubg.Win]::UseImmersiveDarkMode, [ref]$darkMode, 4)
+    $captionColor = [Drawing.ColorTranslator]::ToWin32($palette.Background)
+    # Older Windows versions can reject the custom caption color.
+    if ([Pubg.Win]::DwmSetWindowAttribute($hwnd, [Pubg.Win]::CaptionColor, [ref]$captionColor, 4) -eq 0) {
+        $textColor = [Drawing.ColorTranslator]::ToWin32($palette.Text)
+        $borderColor = [Drawing.ColorTranslator]::ToWin32($palette.Border)
+        [void][Pubg.Win]::DwmSetWindowAttribute($hwnd, [Pubg.Win]::TextColor, [ref]$textColor, 4)
+        [void][Pubg.Win]::DwmSetWindowAttribute($hwnd, [Pubg.Win]::BorderColor, [ref]$borderColor, 4)
+    }
+}
+
 function New-PanelForm([string]$title) {
     $window = New-Object Windows.Forms.Form
     $window.Text = $title; $window.FormBorderStyle = 'FixedDialog'
     $window.MaximizeBox = $false; $window.MinimizeBox = $false; $window.ShowInTaskbar = $false
-    $window.Font = $panelFont; $window.BackColor = $bg; $window.ForeColor = $fg
+    $window.Font = $panelFont; $window.BackColor = $palette.Background; $window.ForeColor = $palette.Text
     $window.StartPosition = 'CenterParent'
-    $window.Add_HandleCreated({
-        if ([Windows.Forms.SystemInformation]::HighContrast) { return }
-        $hwnd = $this.Handle
-        $darkMode = 1
-        [void][Pubg.Win]::DwmSetWindowAttribute($hwnd, [Pubg.Win]::UseImmersiveDarkMode, [ref]$darkMode, 4)
-        $captionColor = [Drawing.ColorTranslator]::ToWin32($bg)
-        # Older Windows versions can reject the custom caption color. Keep their default caption text in that case.
-        if ([Pubg.Win]::DwmSetWindowAttribute($hwnd, [Pubg.Win]::CaptionColor, [ref]$captionColor, 4) -eq 0) {
-            $textColor = [Drawing.ColorTranslator]::ToWin32($fg)
-            $borderColor = [Drawing.ColorTranslator]::ToWin32($line)
-            [void][Pubg.Win]::DwmSetWindowAttribute($hwnd, [Pubg.Win]::TextColor, [ref]$textColor, 4)
-            [void][Pubg.Win]::DwmSetWindowAttribute($hwnd, [Pubg.Win]::BorderColor, [ref]$borderColor, 4)
-        }
-    })
+    $window.Add_HandleCreated({ Set-PanelCaption $this })
     return $window
 }
 
@@ -709,23 +732,23 @@ function New-PanelButton($parent, [string]$text, [int]$left, [int]$top, [int]$wi
         [type]$buttonType = [Windows.Forms.Button]) {
     $button = [Activator]::CreateInstance($buttonType)
     $button.Text = $text; $button.Location = "$left,$top"; $button.Size = "$width,$height"
-    $button.FlatStyle = 'Flat'; $button.FlatAppearance.BorderColor = $line
-    $button.BackColor = $btnBg; $button.ForeColor = $fg; $button.Cursor = [Windows.Forms.Cursors]::Hand
+    $button.FlatStyle = 'Flat'; $button.Cursor = [Windows.Forms.Cursors]::Hand
+    Set-PanelButtonAccent $button $false
     $parent.Controls.Add($button)
     return $button
 }
 
 function Set-PanelButtonAccent($button, [bool]$selected = $true) {
-    $button.BackColor = if ($selected) { $activeBg } else { $btnBg }
-    $button.ForeColor = if ($selected) { $activeFg } else { $fg }
-    $button.FlatAppearance.BorderColor = if ($selected) { $activeBorder } else { $line }
+    $button.BackColor = if ($selected) { $palette.Selected } else { $palette.Button }
+    $button.ForeColor = if ($selected) { $palette.AccentText } else { $palette.Text }
+    $button.FlatAppearance.BorderColor = if ($selected) { $palette.AccentBorder } else { $palette.Border }
 }
 
 function New-PanelToolTip {
     $toolTip = New-Object Windows.Forms.ToolTip
     $toolTip.InitialDelay = 400; $toolTip.AutoPopDelay = 15000
     if ([Windows.Forms.SystemInformation]::HighContrast) { return $toolTip }
-    $toolTip.BackColor = $btnBg; $toolTip.ForeColor = $fg; $toolTip.OwnerDraw = $true
+    $toolTip.BackColor = $palette.Button; $toolTip.ForeColor = $palette.Text; $toolTip.OwnerDraw = $true
     # Measure and draw with the same flags so long text wraps across lines.
     $toolTip.Add_Popup({
         param($sender, $e)
@@ -739,7 +762,7 @@ function New-PanelToolTip {
         $e.DrawBackground(); $e.DrawBorder()
         $area = [Drawing.Rectangle]::Inflate($e.Bounds, -6, -5)
         $flags = [Windows.Forms.TextFormatFlags]'WordBreak, NoPrefix'
-        [Windows.Forms.TextRenderer]::DrawText($e.Graphics, $e.ToolTipText, $e.AssociatedControl.Font, $area, $fg, $flags)
+        [Windows.Forms.TextRenderer]::DrawText($e.Graphics, $e.ToolTipText, $e.AssociatedControl.Font, $area, $palette.Text, $flags)
     })
     return $toolTip
 }
@@ -747,7 +770,8 @@ function New-PanelToolTip {
 $form = New-PanelForm 'PUBG Audio'
 $form.FormBorderStyle = 'FixedToolWindow'
 $form.StartPosition = 'Manual'; $form.ShowInTaskbar = $true
-$panelIconBytes = [Pubg.Win]::CreatePanelIcon($activeFg, $bg)
+$panelIconBytes = [Pubg.Win]::CreatePanelIcon([Drawing.ColorTranslator]::FromHtml('#A8E5BC'),
+    [Drawing.ColorTranslator]::FromHtml('#15191B'))
 $panelIconStream = [IO.MemoryStream]::new($panelIconBytes)
 $panelIcon = [Drawing.Icon]::new($panelIconStream)
 $form.Icon = $panelIcon
@@ -762,7 +786,6 @@ foreach ($e in $BuiltInIndex) {
 $panelWidth = $BtnW + 2 * $margin
 
 $activeCaption = New-Object Windows.Forms.Label
-$activeCaption.Text = 'ACTIVE PRESET'; $activeCaption.ForeColor = $dim
 $activeCaption.Font = New-Object Drawing.Font('Segoe UI', 8, [Drawing.FontStyle]::Bold)
 $activeCaption.Location = "$margin,12"; $activeCaption.Size = "$BtnW,16"
 $form.Controls.Add($activeCaption)
@@ -777,7 +800,7 @@ $y = 68
 function New-Btn([string]$text, [int]$left, [int]$top, [int]$width, [int]$height, [scriptblock]$onClick, [string]$tip = '') {
     $b = New-PanelButton $form $text $left $top $width $height
     $b.TextAlign = 'MiddleLeft'; $b.AutoEllipsis = $true; $b.UseMnemonic = $false
-    $b.Padding = '10,0,10,0'; $b.BackColor = $actionBg; $b.Add_Click($onClick)
+    $b.Padding = '10,0,10,0'; $b.Add_Click($onClick)
     if ($tip) { $tips.SetToolTip($b, $tip) }
     return $b
 }
@@ -787,13 +810,17 @@ foreach ($e in $BuiltInIndex) {
     $buttons[$e.Id] = $b
     $y += 36 + $gap
 }
-$customPicker = New-Object Windows.Forms.ComboBox
-$customPicker.Location = "$margin,$($y + 3)"
-$customPicker.Size = "$($BtnW - 118),30"
+$customizeWidth = 110
+$customRowHeight = 34
+$customPicker = New-Object Pubg.EditorComboBox
 $customPicker.DropDownStyle = 'DropDownList'
+# The owner-drawn combo adds six pixels of native padding to ItemHeight.
+$customPicker.ItemHeight = $customRowHeight - 6
+$customPicker.Location = "$margin,$y"
+$customPicker.Size = "$($BtnW - $customizeWidth - $gap),$customRowHeight"
+$customPicker.Padding = '6,0,0,0'
 $customPicker.DropDownWidth = 350
 $customPicker.MaxDropDownItems = 12
-$customPicker.BackColor = $btnBg; $customPicker.ForeColor = $fg
 $customPicker.AccessibleName = 'My presets'
 $customPicker.DisplayMember = 'Title'
 $customPicker.Add_SelectionChangeCommitted({
@@ -804,7 +831,7 @@ $customPicker.Add_SelectionChangeCommitted({
     Update-Panel
 })
 $form.Controls.Add($customPicker)
-$btnCustomize = New-Btn 'Customize...' ($margin + $BtnW - 110) $y 110 34 {
+$btnCustomize = New-Btn 'Customize...' ($margin + $BtnW - $customizeWidth) $y $customizeWidth $customRowHeight {
     Save-Volume
     try { Show-PresetEditor }
     catch { [void](Show-PanelMessage $_.Exception.Message -Title 'Could not open preset editor') }
@@ -829,14 +856,13 @@ $volumeTip = @(
     'Double-click to reset to 0 dB.'
 ) -join "`r`n"
 $lblVolume = New-Object Windows.Forms.Label
-$lblVolume.Text = 'Volume vs normal sound'; $lblVolume.ForeColor = $dim; $lblVolume.TextAlign = 'MiddleLeft'
+$lblVolume.Text = 'Volume vs normal sound'; $lblVolume.TextAlign = 'MiddleLeft'
 $lblVolume.Location = "$margin,$y"; $lblVolume.Size = "$($BtnW - 80),22"
 $lblVolumeDb = New-Object Windows.Forms.Label
 $lblVolumeDb.TextAlign = 'MiddleRight'; $lblVolumeDb.Location = "$($margin + $BtnW - 80),$y"; $lblVolumeDb.Size = '80,22'
 $y += 22
 $trkVolume = New-Object Pubg.Slider
-$trkVolume.LineColor = $line; $trkVolume.FillColor = $activeBorder; $trkVolume.MarkColor = $dim; $trkVolume.ThumbColor = $activeFg
-$trkVolume.AutoSize = $false; $trkVolume.TickStyle = 'None'; $trkVolume.BackColor = $bg
+$trkVolume.AutoSize = $false; $trkVolume.TickStyle = 'None'
 $trkVolume.Minimum = -$VolumeMax; $trkVolume.Maximum = $VolumeMax; $trkVolume.SmallChange = 1; $trkVolume.LargeChange = 1
 $trkVolume.Location = "$margin,$y"; $trkVolume.Size = "$BtnW,28"
 $trkVolume.AccessibleName = 'Volume vs normal sound, in dB'
@@ -873,9 +899,9 @@ $actionW = [int][math]::Floor(($BtnW - $gap) / 2)
 $btnBlind = New-Btn 'Blind test...' $margin $y $actionW 34 { Save-Volume; Show-BlindTest; Update-Panel } 'Timed blind A/B test: hidden presets switch automatically, you rate them, the result shows which preset was which.'
 
 function Show-PanelMessage([string]$message, [switch]$confirm, [string]$title = 'Could not open tool', [switch]$showSoundSettings,
-        [string]$yes = '&Yes', [string]$no = '&No') {
+        [string]$yes = '&Yes', [string]$no = '&No', $owner = $form, [switch]$defaultNo) {
     $window = New-PanelForm $title
-    $window.TopMost = $form.TopMost
+    $window.TopMost = $owner.TopMost
     $width = 408
     $textWidth = $width - 2 * $margin
     $flags = [Windows.Forms.TextFormatFlags]'WordBreak, NoPrefix, TextBoxControl'
@@ -884,7 +910,7 @@ function Show-PanelMessage([string]$message, [switch]$confirm, [string]$title = 
     $height = [math]::Min($maxTextHeight, [math]::Max(28, $measured.Height + 8))
     $body = New-Object Windows.Forms.TextBox
     $body.Multiline = $true; $body.ReadOnly = $true; $body.BorderStyle = 'None'; $body.TabStop = $false
-    $body.BackColor = $bg; $body.ForeColor = $fg; $body.Text = $message
+    $body.BackColor = $palette.Background; $body.ForeColor = $palette.Text; $body.Text = $message
     $body.Location = "$margin,$margin"; $body.Size = "$textWidth,$height"
     if ($measured.Height + 8 -gt $maxTextHeight) { $body.ScrollBars = 'Vertical'; $body.TabStop = $true }
     $window.Controls.Add($body)
@@ -904,10 +930,11 @@ function Show-PanelMessage([string]$message, [switch]$confirm, [string]$title = 
         $accept = New-PanelButton $window 'OK' $right $top 82 32
         $accept.DialogResult = 'OK'; $window.CancelButton = $accept
     }
-    Set-PanelButtonAccent $accept
-    $window.AcceptButton = $accept; $window.ActiveControl = $accept
+    $default = if ($confirm -and $defaultNo) { $cancel } else { $accept }
+    Set-PanelButtonAccent $default
+    $window.AcceptButton = $default; $window.ActiveControl = $default
     $window.ClientSize = New-Object Drawing.Size($width, ($accept.Bottom + $margin))
-    try { return $window.ShowDialog($form) } finally { $window.Dispose() }
+    try { return $window.ShowDialog($owner) } finally { $window.Dispose() }
 }
 
 # Tools menu: the programs and folders this setup uses, named like the window that opens.
@@ -936,8 +963,6 @@ function Open-DeviceSelector {
 function Open-Folder([string]$path) { New-Item -ItemType Directory -Force $path | Out-Null; Start-Process explorer.exe $path }
 $toolMenu = New-Object Windows.Forms.ContextMenuStrip
 $toolMenu.ShowImageMargin = $false; $toolMenu.ShowItemToolTips = $true; $toolMenu.Font = $form.Font
-$toolMenu.BackColor = $btnBg; $toolMenu.ForeColor = $fg
-$toolMenu.Renderer = New-Object Windows.Forms.ToolStripProfessionalRenderer((New-Object Pubg.MenuColors($btnBg, $line, $activeBg)))
 function Add-Tool([string]$text, [string]$tip, [scriptblock]$onClick) {
     $i = New-Object Windows.Forms.ToolStripMenuItem($text); $i.ToolTipText = $tip; $i.Add_Click($onClick)
     [void]$toolMenu.Items.Add($i)
@@ -985,16 +1010,16 @@ $toolMenu.Add_Closing({
 $y += 46
 
 $divider = New-Object Windows.Forms.Label
-$divider.Location = "$margin,$y"; $divider.Size = "$BtnW,1"; $divider.BackColor = $line
+$divider.Location = "$margin,$y"; $divider.Size = "$BtnW,1"
 $form.Controls.Add($divider)
 $y += 8
 
 $chkTop = New-Object Windows.Forms.CheckBox
-$chkTop.Text = 'Always on top'; $chkTop.Location = "$margin,$y"; $chkTop.Size = "$($BtnW - 140),24"; $chkTop.ForeColor = $dim
+$chkTop.Text = 'Always on top'; $chkTop.Location = "$margin,$y"; $chkTop.Size = "$($BtnW - 140),24"
 $chkTop.Add_CheckedChanged({ $form.TopMost = $chkTop.Checked })
 $form.Controls.Add($chkTop)
 $lblVersion = New-Object Windows.Forms.Label
-$lblVersion.Text = "v$AppVersion"; $lblVersion.TextAlign = 'MiddleRight'; $lblVersion.ForeColor = $dim
+$lblVersion.Text = "v$AppVersion"; $lblVersion.TextAlign = 'MiddleRight'
 $lblVersion.Location = "$($margin + $BtnW - 80),$y"; $lblVersion.Size = '80,24'
 # version.txt holds the build ID of the launcher that installed these files.
 $build = try { (Get-Content (Join-Path $Dir 'version.txt') -TotalCount 1).Trim() } catch { 'unknown' }
@@ -1003,20 +1028,24 @@ $form.Controls.Add($lblVersion)
 # Takes the version's place when a newer release is available.
 $btnUpdate = New-PanelButton $form '' ($margin + $BtnW - 134) ($y - 2) 134 25
 $btnUpdate.Font = New-Object Drawing.Font('Segoe UI', 9)
-Set-PanelButtonAccent $btnUpdate
 $btnUpdate.Visible = $false
 $btnUpdate.Add_Click({ Invoke-Update })
 $y += 24
 $chkBypass = New-Object Windows.Forms.CheckBox
-$chkBypass.Text = 'Bypass when panel closes'; $chkBypass.Location = "$margin,$y"; $chkBypass.Size = "$BtnW,24"; $chkBypass.ForeColor = $dim
+$chkBypass.Text = 'Bypass when panel closes'; $chkBypass.Location = "$margin,$y"; $chkBypass.Size = "$BtnW,24"
 $tips.SetToolTip($chkBypass, 'Switch to 0 Bypass (normal sound) when you close this panel or Windows shuts down.')
 $form.Controls.Add($chkBypass)
 $y += 24
 $chkUpdates = New-Object Windows.Forms.CheckBox
-$chkUpdates.Text = 'Check for updates'; $chkUpdates.Location = "$margin,$y"; $chkUpdates.Size = "$BtnW,24"; $chkUpdates.ForeColor = $dim
+$chkUpdates.Text = 'Check for updates'; $chkUpdates.Location = "$margin,$y"; $chkUpdates.Size = "$($BtnW - 108),24"
 $tips.SetToolTip($chkUpdates, 'Ask GitHub for a newer version when the panel opens. Nothing is installed without your OK.')
 $chkUpdates.Add_CheckedChanged({ if ($form.Visible) { if ($chkUpdates.Checked) { Start-UpdateCheck } else { Stop-UpdateCheck; Show-Update $null } } })
 $form.Controls.Add($chkUpdates)
+$chkLight = New-Object Windows.Forms.CheckBox
+$chkLight.Text = 'Light mode'; $chkLight.Location = "$($margin + $BtnW - 104),$y"; $chkLight.Size = '104,24'
+$chkLight.Checked = $LightMode
+$tips.SetToolTip($chkLight, 'Switch the panel and its dialogs between dark and light mode.')
+$form.Controls.Add($chkLight)
 $y += 34
 $form.ClientSize = New-Object Drawing.Size($panelWidth, $y)
 
@@ -1025,10 +1054,10 @@ $BaseH = $y
 $BaseTops = @{}
 foreach ($c in $form.Controls) { if ($c -ne $lbl -and $c -ne $activeCaption) { $BaseTops[$c] = $c.Top } }
 $warnLbl = New-Object Windows.Forms.Label
-$warnLbl.Location = "$margin,62"; $warnLbl.ForeColor = $warnFg; $warnLbl.Visible = $false
+$warnLbl.Location = "$margin,62"; $warnLbl.Visible = $false
 $form.Controls.Add($warnLbl)
 $warnBtn = New-Btn '' $margin 0 $BtnW 30 { Invoke-HealthFix $warnBtn.Tag }
-$warnBtn.BackColor = $blindBg; $warnBtn.ForeColor = $warnFg; $warnBtn.Visible = $false
+$warnBtn.Visible = $false
 $script:WarnKey = ''
 function Get-LauncherPath { try { $p = (Get-Content $LauncherFile -TotalCount 1 -Encoding UTF8).Trim(); if ($p -and (Test-Path $p)) { return $p } } catch { }; return $null }
 function Invoke-HealthFix([string]$fix) {
@@ -1135,6 +1164,12 @@ function Update-Panel {
         if ($customPicker.Items[$i].Id -eq $a.Id) { $customIndex = $i; break }
     }
     if ($customPicker.SelectedIndex -ne $customIndex) { $customPicker.SelectedIndex = $customIndex }
+    $customActive = $customIndex -gt 0
+    $bypass = $a.Id -eq '0'
+    $customPicker.ShowActiveMark = $customActive
+    $customPicker.AccessibleName = if ($customActive) { 'My presets, active' } else { 'My presets' }
+    $activeCaption.Text = if ($customActive) { 'MY PRESET ACTIVE' } elseif ($bypass) { 'BYPASS' } else { 'ACTIVE PRESET' }
+    $activeCaption.ForeColor = if ($customActive) { $palette.AccentText } else { $palette.MutedText }
     foreach ($b in $buttons.Values) {
         $selected = $b.Tag.Id -eq $a.Id
         $name = '{0}  {1}' -f $b.Tag.Number, $b.Tag.Title
@@ -1143,14 +1178,16 @@ function Update-Panel {
         Set-PanelButtonAccent $b $selected
     }
     $testing = $a.Id -eq 'blind'
-    $btnBlind.BackColor = if ($testing) { $blindBg } else { $actionBg }
-    $btnBlind.ForeColor = if ($testing) { $warnFg } else { $fg }
-    $status = if ($a.Id -match $CustomPresetPattern) { $a.Text } else { $a.Text -replace '^Preset (?=\d+:)', '' }
+    $btnBlind.BackColor = if ($testing) { $palette.WarningBackground } else { $palette.Surface }
+    $btnBlind.ForeColor = if ($testing) { $palette.WarningText } else { $palette.Text }
+    $status = if ($bypass) { 'Normal sound' }
+              elseif ($customActive) { $a.Text }
+              else { $a.Text -replace '^Preset (?=\d+:)', '' }
     if ($tips.GetToolTip($lbl) -ne $status) {
         $lbl.Text = if ($a.Id -eq '?' -and $status.StartsWith('Custom (')) { 'Custom' } else { $status }
         $tips.SetToolTip($lbl, $status)
     }
-    $lbl.ForeColor = if ($testing) { $warnFg } else { $fg }
+    $lbl.ForeColor = if ($testing) { $palette.WarningText } else { $palette.Text }
     $headsetText = 'Headset: ' + (Get-HeadsetName)
     if ($btnHeadset.AccessibleName -cne $headsetText) {
         $caption = $headsetText
@@ -1178,17 +1215,17 @@ function Show-HeadsetPicker {
     $dlg = New-PanelForm 'Headset correction'
     $dlg.ClientSize = New-Object Drawing.Size(480, 500); $dlg.TopMost = $form.TopMost
     $info = New-Object Windows.Forms.Label
-    $info.Location = '12,10'; $info.Size = '456,58'; $info.ForeColor = $dim
+    $info.Location = '12,10'; $info.Size = '456,58'; $info.ForeColor = $palette.MutedText
     $info.Text = "Apply an AutoEq correction to the processed presets. " +
                  "Not listed? Use 'No correction'. Current: " + (Get-HeadsetName)
     $det = New-Object Windows.Forms.Label
-    $det.Location = '12,70'; $det.Size = '456,22'; $det.ForeColor = $dim
+    $det.Location = '12,70'; $det.Size = '456,22'; $det.ForeColor = $palette.MutedText
     $txt = New-Object Windows.Forms.TextBox
-    $txt.Location = '12,96'; $txt.Size = '456,26'; $txt.BackColor = $btnBg; $txt.ForeColor = $fg; $txt.BorderStyle = 'FixedSingle'
+    $txt.Location = '12,96'; $txt.Size = '456,26'; $txt.BackColor = $palette.Button; $txt.ForeColor = $palette.Text; $txt.BorderStyle = 'FixedSingle'
     $list = New-Object Windows.Forms.ListBox
-    $list.Location = '12,128'; $list.Size = '456,300'; $list.BackColor = $btnBg; $list.ForeColor = $fg; $list.BorderStyle = 'None'; $list.IntegralHeight = $false
+    $list.Location = '12,128'; $list.Size = '456,300'; $list.BackColor = $palette.Button; $list.ForeColor = $palette.Text; $list.BorderStyle = 'None'; $list.IntegralHeight = $false
     $status = New-Object Windows.Forms.Label
-    $status.Location = '12,432'; $status.Size = '456,22'; $status.ForeColor = $dim
+    $status.Location = '12,432'; $status.Size = '456,22'; $status.ForeColor = $palette.MutedText
     $btnUse = New-PanelButton $dlg 'Use selected' 12 460 150 30
     $btnNone = New-PanelButton $dlg 'No correction' 170 460 150 30
     $btnCancel = New-PanelButton $dlg 'Cancel' 328 460 140 30
@@ -1210,7 +1247,7 @@ function Show-HeadsetPicker {
         param($entry)
         $dlg.Cursor = [Windows.Forms.Cursors]::WaitCursor; $status.Text = 'Downloading...'; $dlg.Refresh()
         try { Set-Headset $entry; $st.Changed = $true; $dlg.Close() }
-        catch { $status.Text = 'Failed: ' + $_.Exception.Message; $status.ForeColor = $warnFg }
+        catch { $status.Text = 'Failed: ' + $_.Exception.Message; $status.ForeColor = $palette.WarningText }
         finally { $dlg.Cursor = [Windows.Forms.Cursors]::Default }
     }
     $typing = New-Object Windows.Forms.Timer
@@ -1233,7 +1270,7 @@ function Show-HeadsetPicker {
             } else { $det.Text = 'No USB/Bluetooth headset found (analog jacks cannot be detected)' }
             & $filter
         } catch {
-            $status.Text = 'Could not load the headset list: ' + $_.Exception.Message; $status.ForeColor = $warnFg
+            $status.Text = 'Could not load the headset list: ' + $_.Exception.Message; $status.ForeColor = $palette.WarningText
             $btnUse.Enabled = $false
         } finally { $dlg.Cursor = [Windows.Forms.Cursors]::Default; $txt.Focus() }
     })
@@ -1301,7 +1338,7 @@ function Show-BlindTest {
     $mkPanel = { $p = New-Object Windows.Forms.Panel; $p.Dock = 'Fill'; $p.Visible = $false; $dlg.Controls.Add($p); $p }
     $mkLbl = { param($p, $t, $x, $y, $w, $h, $dimmed)
         $l = New-Object Windows.Forms.Label; $l.Text = $t; $l.Location = "$x,$y"; $l.Size = "$w,$h"
-        if ($dimmed) { $l.ForeColor = $dim }; $p.Controls.Add($l); $l }
+        if ($dimmed) { $l.ForeColor = $palette.MutedText }; $p.Controls.Add($l); $l }
     $mkBtn = { param($p, $t, $x, $y, $w, $h)
         $b = New-PanelButton $p $t $x $y $w $h; $b.TabStop = $false; $b }
     $mkChk = { param($p, $t, $x, $y, $w)
@@ -1309,33 +1346,34 @@ function Show-BlindTest {
     $mkNum = { param($p, $x, $y, $min, $max, $step, $val)
         $n = New-Object Windows.Forms.NumericUpDown; $n.Location = "$x,$y"; $n.Size = '70,26'
         $n.Minimum = $min; $n.Maximum = $max; $n.Increment = $step; $n.Value = [math]::Min($max, [math]::Max($min, [int]$val))
-        $n.BackColor = $btnBg; $n.ForeColor = $fg; $n.BorderStyle = 'FixedSingle'; $p.Controls.Add($n); $n }
+        $n.BackColor = $palette.Button; $n.ForeColor = $palette.Text; $n.BorderStyle = 'FixedSingle'; $p.Controls.Add($n); $n }
     $mkCombo = { param($p, $x, $y, $w, $items, $sel)
-        $c = New-Object Windows.Forms.ComboBox; $c.DropDownStyle = 'DropDownList'; $c.FlatStyle = 'Flat'
-        $c.Location = "$x,$y"; $c.Size = "$w,26"; $c.BackColor = $btnBg; $c.ForeColor = $fg
+        $c = New-Object Pubg.EditorComboBox; $c.DropDownStyle = 'DropDownList'
+        $c.Location = "$x,$y"; $c.Size = "$w,26"; $c.BackColor = $palette.Button; $c.ForeColor = $palette.Text
+        $c.BorderColor = $palette.Border
         foreach ($i in $items) { [void]$c.Items.Add($i) }; $c.SelectedIndex = [math]::Max(0, $sel); $p.Controls.Add($c); $c }
     $mkList = { param($p, $y, $h, $cols)
         $lv = New-Object Windows.Forms.ListView; $lv.View = 'Details'; $lv.FullRowSelect = $true; $lv.HideSelection = $false
         $lv.MultiSelect = $false; $lv.HeaderStyle = 'Nonclickable'; $lv.Location = "12,$y"; $lv.Size = "$W,$h"
-        $lv.BackColor = $btnBg; $lv.ForeColor = $fg; $lv.BorderStyle = 'None'; $lv.OwnerDraw = $true
+        $lv.BackColor = $palette.Button; $lv.ForeColor = $palette.Text; $lv.BorderStyle = 'None'; $lv.OwnerDraw = $true
         $lv.Add_DrawItem({ param($sender, $e) if ($sender.CheckBoxes) { $e.DrawDefault = $true } })
         $lv.Add_DrawSubItem({
             param($sender, $e)
             # Keep Windows' native rendering for test checkboxes and ordinary rows.
             if (-not $e.Item.Selected -or $sender.CheckBoxes) { $e.DrawDefault = $true; return }
-            $brush = New-Object Drawing.SolidBrush($activeBg)
+            $brush = New-Object Drawing.SolidBrush($palette.Selected)
             try { $e.Graphics.FillRectangle($brush, $e.Bounds) } finally { $brush.Dispose() }
             $bounds = $e.Bounds
             $bounds.X += 3; $bounds.Width = [math]::Max(0, $bounds.Width - 3)
             $flags = [Windows.Forms.TextFormatFlags]'SingleLine, VerticalCenter, EndEllipsis, NoPrefix'
-            [Windows.Forms.TextRenderer]::DrawText($e.Graphics, $e.SubItem.Text, $e.SubItem.Font, $bounds, $activeFg, $flags)
+            [Windows.Forms.TextRenderer]::DrawText($e.Graphics, $e.SubItem.Text, $e.SubItem.Font, $bounds, $palette.AccentText, $flags)
         })
         $lv.Add_DrawColumnHeader({
             param($sender, $e)
-            $brush = New-Object Drawing.SolidBrush($line)
+            $brush = New-Object Drawing.SolidBrush($palette.Border)
             try { $e.Graphics.FillRectangle($brush, $e.Bounds) } finally { $brush.Dispose() }
             $flags = [Windows.Forms.TextFormatFlags]'SingleLine, VerticalCenter, EndEllipsis, NoPrefix'
-            [Windows.Forms.TextRenderer]::DrawText($e.Graphics, $e.Header.Text, $e.Font, $e.Bounds, $fg, $flags)
+            [Windows.Forms.TextRenderer]::DrawText($e.Graphics, $e.Header.Text, $e.Font, $e.Bounds, $palette.Text, $flags)
         })
         foreach ($c in $cols) { [void]$lv.Columns.Add($c[0], $c[1]) }; $p.Controls.Add($lv); $lv }
 
@@ -1344,7 +1382,7 @@ function Show-BlindTest {
     [void](& $mkLbl $pSet 'Presets in the test' 12 12 $W 22 $true)
     $poolList = New-Object Windows.Forms.CheckedListBox
     $poolList.Location = '12,36'; $poolList.Size = "$W,223"; $poolList.IntegralHeight = $false
-    $poolList.BackColor = $btnBg; $poolList.ForeColor = $fg; $poolList.CheckOnClick = $true
+    $poolList.BackColor = $palette.Button; $poolList.ForeColor = $palette.Text; $poolList.CheckOnClick = $true
     $poolList.AccessibleName = 'Presets in the test'
     $poolList.DisplayMember = 'Label'
     foreach ($e in $Index) {
@@ -1392,13 +1430,13 @@ function Show-BlindTest {
     $lblTime = & $mkLbl $pRun '' 12 50 200 30 $false
     $lblTime.Font = New-Object Drawing.Font('Segoe UI', 14)
     $lblState = & $mkLbl $pRun '' 228 54 200 24 $false
-    $lblState.TextAlign = 'MiddleRight'; $lblState.ForeColor = $warnFg
+    $lblState.TextAlign = 'MiddleRight'; $lblState.ForeColor = $palette.WarningText
     $pb = New-Object Windows.Forms.ProgressBar
     $pb.Location = '12,84'; $pb.Size = "$W,8"; $pb.Maximum = 1000; $pb.Style = 'Continuous'
     $pb.Add_HandleCreated({
         # The themed progress bar ignores its foreground and background colors.
         if ([Pubg.Win]::SetWindowTheme($this.Handle, '', '') -eq 0) {
-            $this.BackColor = $line; $this.ForeColor = $activeFg
+            $this.BackColor = $palette.Selected; $this.ForeColor = $palette.AccentText
         }
     })
     $pRun.Controls.Add($pb)
@@ -1413,7 +1451,7 @@ function Show-BlindTest {
     $lvRun = & $mkList $pRun 170 150 @(@('Sample', 90), @('Rating', 70), @('Note', ($W - 164)))
     $lblNote = & $mkLbl $pRun '' 12 326 $W 22 $true
     $txtNote = New-Object Windows.Forms.TextBox
-    $txtNote.Location = '12,348'; $txtNote.Size = "$W,26"; $txtNote.BackColor = $btnBg; $txtNote.ForeColor = $fg; $txtNote.BorderStyle = 'FixedSingle'
+    $txtNote.Location = '12,348'; $txtNote.Size = "$W,26"; $txtNote.BackColor = $palette.Button; $txtNote.ForeColor = $palette.Text; $txtNote.BorderStyle = 'FixedSingle'
     $pRun.Controls.Add($txtNote)
     $lblHk = & $mkLbl $pRun '' 12 382 $W 40 $true
     $btnPause = & $mkBtn $pRun 'Pause' 12 428 136 34
@@ -1462,10 +1500,10 @@ function Show-BlindTest {
         $lblKeys.Text = if ($chkHk.Checked) { "$mod + F1-F5 rate 1-5,  F9 pause/resume,  F10 skip,  F12 status.`r`nHotkeys are active only while a test runs." }
                         else { 'Hotkeys off: rate by clicking in this window.' }
         $numVol.Enabled = $chkVoice.Checked; $cmbMod.Enabled = $chkHk.Checked
-        if ($n -lt 2) { $lblTotal.Text = 'Tick at least 2 presets.'; $lblTotal.ForeColor = $warnFg; $btnStart.Enabled = $false; return }
+        if ($n -lt 2) { $lblTotal.Text = 'Tick at least 2 presets.'; $lblTotal.ForeColor = $palette.WarningText; $btnStart.Enabled = $false; return }
         $count = $n * [int]$numRounds.Value; $sec = $count * [int]$numSec.Value
         $len = if ($sec -lt 120) { "$sec seconds" } else { '{0:0} minutes' -f ($sec / 60) }
-        $lblTotal.Text = "$count samples, about $len"; $lblTotal.ForeColor = $dim; $btnStart.Enabled = $true
+        $lblTotal.Text = "$count samples, about $len"; $lblTotal.ForeColor = $palette.MutedText; $btnStart.Enabled = $true
     }
     function Save-BlindSettings {
         $cfg.Pool = @($poolList.CheckedItems | ForEach-Object { $_.Id })
@@ -1564,7 +1602,7 @@ function Show-BlindTest {
         $bt.Samples.Clear(); $lvRun.Items.Clear(); $bt.Sel = -1
         $bt.Seconds = $cfg.Seconds; $bt.Voice = $cfg.Voice; $bt.Volume = $cfg.Volume; $bt.After = $cfg.After; $bt.Paused = $false
         $bt.Prev = if (Test-Path $ConfigTxt) { [IO.File]::ReadAllText($ConfigTxt) } else { '' }
-        $lblHk.Text = 'Hotkeys off: rate by clicking the buttons above.'; $lblHk.ForeColor = $dim
+        $lblHk.Text = 'Hotkeys off: rate by clicking the buttons above.'; $lblHk.ForeColor = $palette.MutedText
         if ($cfg.Hotkeys) {
             $mod = $cfg.Modifier
             $failed = @()
@@ -1575,7 +1613,7 @@ function Show-BlindTest {
                 foreach ($k in @($BlindKeys.Keys | Sort-Object)) { if (-not $bt.Hk.Add($k, $BlindMods[$mod], $BlindKeys[$k])) { $failed += "F$k" } }
             } catch { $failed = @('all (' + $_.Exception.Message + ')') }
             $lblHk.Text = "Hotkeys: $mod + F1-F5 rate this sample,  F9 pause,  F10 skip,  F12 status"
-            if ($failed) { $lblHk.Text += "`r`nNot available, used by another program: $mod + " + ($failed -join ', '); $lblHk.ForeColor = $warnFg }
+            if ($failed) { $lblHk.Text += "`r`nNot available, used by another program: $mod + " + ($failed -join ', '); $lblHk.ForeColor = $palette.WarningText }
         }
         $bt.Running = $true; $btnPause.Text = 'Pause'
         Show-BlindStage 'run'
@@ -1728,18 +1766,16 @@ $timer.Add_Tick({
     $script:Ticks++
 })
 
-# Remember position / always-on-top between runs.
-$state = $null
-try { if (Test-Path $PanelState) { $state = Get-Content $PanelState -Raw | ConvertFrom-Json } } catch { }
+# Restore the saved position and preferences.
 $pt = $null
-if ($state) {
-    $p = New-Object Drawing.Point([int]$state.X, [int]$state.Y)
+if ($panelSettings) {
+    $p = New-Object Drawing.Point([int]$panelSettings.X, [int]$panelSettings.Y)
     if ([Windows.Forms.Screen]::AllScreens | Where-Object { $_.WorkingArea.Contains($p) }) { $pt = $p }
-    $chkTop.Checked = [bool]$state.TopMost
+    $chkTop.Checked = [bool]$panelSettings.TopMost
 }
 # Bypass-on-close defaults to ON until the user unticks it.
-$chkBypass.Checked = if ($state -and $null -ne $state.BypassOnClose) { [bool]$state.BypassOnClose } else { $true }
-$chkUpdates.Checked = if ($state -and $null -ne $state.CheckUpdates) { [bool]$state.CheckUpdates } else { $true }
+$chkBypass.Checked = if ($panelSettings -and $null -ne $panelSettings.BypassOnClose) { [bool]$panelSettings.BypassOnClose } else { $true }
+$chkUpdates.Checked = if ($panelSettings -and $null -ne $panelSettings.CheckUpdates) { [bool]$panelSettings.CheckUpdates } else { $true }
 if (-not $pt) {
     # Default: right edge of a secondary monitor if there is one, else the primary.
     $scr = [Windows.Forms.Screen]::AllScreens | Where-Object { -not $_.Primary } | Select-Object -First 1
@@ -1749,6 +1785,52 @@ if (-not $pt) {
 }
 $form.Location = $pt
 
+function Save-PanelSettings {
+    $settings = @{
+        X = $form.Location.X; Y = $form.Location.Y; TopMost = $chkTop.Checked
+        BypassOnClose = $chkBypass.Checked; CheckUpdates = $chkUpdates.Checked
+        Theme = if ($LightMode) { 'Light' } else { 'Dark' }
+    }
+    try { Write-PresetFile $PanelState ($Utf8.GetBytes(($settings | ConvertTo-Json))) }
+    catch { Write-Verbose "Could not save panel settings: $_" }
+}
+
+function Update-MainPanelTheme {
+    $form.BackColor = $palette.Background; $form.ForeColor = $palette.Text
+    if ($form.IsHandleCreated) { Set-PanelCaption $form }
+    foreach ($control in $lblVolume, $lblVersion, $chkTop, $chkBypass, $chkUpdates, $chkLight) {
+        $control.ForeColor = $palette.MutedText
+    }
+    $divider.BackColor = $palette.Border
+    $customPicker.BackColor = $palette.Surface; $customPicker.ForeColor = $palette.Text
+    $customPicker.BorderColor = $palette.Border
+    $customPicker.ActiveBackColor = $palette.Selected; $customPicker.ActiveForeColor = $palette.AccentText
+    $customPicker.ActiveBorderColor = $palette.AccentBorder
+    $customPicker.Invalidate()
+    foreach ($button in $btnCustomize, $btnHeadset, $btnBlind, $btnTools, $warnBtn) {
+        Set-PanelButtonAccent $button $false
+        $button.BackColor = $palette.Surface
+    }
+    $warnLbl.ForeColor = $palette.WarningText
+    $warnBtn.BackColor = $palette.WarningBackground; $warnBtn.ForeColor = $palette.WarningText
+    Set-PanelButtonAccent $btnUpdate
+    $trkVolume.LineColor = $palette.Track; $trkVolume.FillColor = $palette.AccentBorder
+    $trkVolume.MarkColor = $palette.MutedText; $trkVolume.ThumbColor = $palette.AccentText
+    $trkVolume.BackColor = $palette.Background
+    $trkVolume.Refresh()
+    if ($tips.OwnerDraw) { $tips.BackColor = $palette.Button; $tips.ForeColor = $palette.Text }
+    $toolMenu.BackColor = $palette.Button; $toolMenu.ForeColor = $palette.Text
+    $toolMenu.Renderer = [Windows.Forms.ToolStripProfessionalRenderer]::new(
+        [Pubg.MenuColors]::new($palette.Button, $palette.Border, $palette.Selected))
+    Update-Panel
+}
+
+$chkLight.Add_CheckedChanged({
+    $script:LightMode = $this.Checked
+    $script:Palette = Get-PanelPalette $LightMode
+    Update-MainPanelTheme
+    Save-PanelSettings
+})
 
 $form.Add_FormClosing({
     try { [Pubg.Taskbar]::ClearIdentity($this.Handle) }
@@ -1756,12 +1838,12 @@ $form.Add_FormClosing({
     Save-Volume
     # An update reopens the panel at once, so it keeps the active preset.
     if ($chkBypass.Checked -and -not $script:RelaunchPath) { try { [void](Set-Preset '0') } catch { } }
-    try { @{ X = $form.Location.X; Y = $form.Location.Y; TopMost = $chkTop.Checked; BypassOnClose = $chkBypass.Checked; CheckUpdates = $chkUpdates.Checked } | ConvertTo-Json | Set-Content $PanelState -Encoding UTF8 } catch { }
+    Save-PanelSettings
     $timer.Stop()
     Stop-UpdateCheck
 })
 
-Update-Panel
+Update-MainPanelTheme
 # Give Explorer its own icon resource and identity for the PowerShell-hosted window.
 $taskbarIconPath = Join-Path $Dir 'PUBG-Audio-Panel.ico'
 try {

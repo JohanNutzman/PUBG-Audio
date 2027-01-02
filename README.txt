@@ -45,6 +45,12 @@ panel. The active preset, volume and headset correction are kept. If anything fa
   - In a git project folder the button opens the release page instead of replacing the file.
 
 
+APPEARANCE
+----------
+Dark mode is the default. Tick "Light mode" at the bottom of the panel to switch
+the panel and its dialogs to a light theme. The panel remembers your choice.
+
+
 SWITCHING PRESETS (1 = start here)
 -------
 The built-in processed presets are loudness-matched to Bypass and end with a -1 dBFS limiter.
@@ -99,9 +105,10 @@ the starting preset and draft from 20 Hz to 20 kHz at a 48 kHz reference.
   - Use A and B to listen to the starting preset and draft. Use output trim to
     compare them at a similar loudness. Stop preview or close the editor to
     return to your previous audio. Save & apply activates your saved preset.
-  - Find saved presets under My presets and in the Blind test list. Open a saved
-    preset in Customize to edit, rename, copy, or delete it. User presets survive
-    launcher updates and repairs.
+  - Find saved presets under My presets and in the Blind test list. When a saved
+    preset is active, the panel says "MY PRESET ACTIVE" and marks the dropdown
+    with a checkmark. Open a saved preset in Customize to edit, rename, copy, or
+    delete it. User presets survive launcher updates and repairs.
 
 VOLUME SLIDER (v1.0.4 and later)
 --------------------------------

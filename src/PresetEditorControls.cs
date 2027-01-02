@@ -96,6 +96,19 @@ namespace Pubg {
 
     public sealed class EditorComboBox : ComboBox {
         public Color BorderColor { get; set; }
+        public Color ActiveBackColor { get; set; }
+        public Color ActiveForeColor { get; set; }
+        public Color ActiveBorderColor { get; set; }
+
+        private bool showActiveMark;
+        public bool ShowActiveMark {
+            get { return showActiveMark; }
+            set {
+                if (showActiveMark == value) return;
+                showActiveMark = value;
+                Invalidate();
+            }
+        }
 
         public EditorComboBox() {
             if (!SystemInformation.HighContrast) {
@@ -138,17 +151,30 @@ namespace Pubg {
             var client = ClientRectangle;
             int arrowWidth = Math.Min(client.Width, SystemInformation.VerticalScrollBarWidth);
             int x = client.Right - arrowWidth / 2 - 1, y = client.Height / 2;
-            Color ink = Enabled ? ForeColor : EditorColors.Muted(ForeColor, BackColor);
-            Color edge = Enabled && Focused ? ink : BorderColor;
-            using (var fill = new SolidBrush(BackColor)) graphics.FillRectangle(fill, client);
+            bool active = Enabled && ShowActiveMark;
+            Color background = active ? ActiveBackColor : BackColor;
+            Color foreground = active ? ActiveForeColor : ForeColor;
+            Color ink = Enabled ? foreground : EditorColors.Muted(foreground, background);
+            Color border = active ? ActiveBorderColor : BorderColor;
+            Color edge = Enabled && Focused ? ink : border;
+            using (var fill = new SolidBrush(background)) graphics.FillRectangle(fill, client);
             ControlPaint.DrawBorder(graphics, client, edge, ButtonBorderStyle.Solid);
             using (var arrow = new Pen(ink)) {
                 graphics.DrawLines(arrow, new[] { new Point(x - 3, y - 1), new Point(x, y + 2), new Point(x + 3, y - 1) });
             }
             if (SelectedIndex < 0) return;
-            var text = new Rectangle(5, 0, Math.Max(0, client.Width - arrowWidth - 8), client.Height);
-            TextRenderer.DrawText(graphics, GetItemText(SelectedItem), Font, text, ink,
-                TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+            const TextFormatFlags flags = TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter |
+                TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix;
+            int textLeft = 5 + Padding.Left;
+            int textRight = client.Right - arrowWidth - 3;
+            if (active) {
+                var mark = new Rectangle(textRight - 17, 0, 17, client.Height);
+                TextRenderer.DrawText(graphics, "\u2713", Font, mark, ink,
+                    flags | TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding);
+                textRight = mark.Left - 2;
+            }
+            var text = new Rectangle(textLeft, 0, Math.Max(0, textRight - textLeft), client.Height);
+            TextRenderer.DrawText(graphics, GetItemText(SelectedItem), Font, text, ink, flags);
         }
     }
 

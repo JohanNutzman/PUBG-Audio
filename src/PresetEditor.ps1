@@ -46,10 +46,6 @@ function Get-EditorEqResponse($settings) {
 }
 
 function Show-PresetEditor {
-    if (-not ('Pubg.EqCurve' -as [type])) {
-        $editorSources = @((Join-Path $Dir 'EqCurve.cs'), (Join-Path $Dir 'PresetEditorControls.cs'))
-        Add-Type -Path $editorSources -ReferencedAssemblies System.Drawing, System.Windows.Forms
-    }
     $state = @{
         Entry = $null; Base = $null; Draft = $null; StartingCurve = $null; Loading = $false
         Dirty = $false; Preview = ''; Token = [guid]::NewGuid().ToString('N'); Busy = $false
@@ -68,7 +64,7 @@ function Show-PresetEditor {
         $label = New-Object Windows.Forms.Label
         $label.Location = "$x,$y"; $label.Size = "$w,$h"; $label.Text = $text
         $label.TextAlign = 'MiddleLeft'; $label.AutoEllipsis = $true; $label.UseMnemonic = $false
-        $label.ForeColor = $dim
+        $label.ForeColor = $palette.MutedText
         $parent.Controls.Add($label)
         return $label
     }
@@ -76,8 +72,8 @@ function Show-PresetEditor {
     function Add-EditorCombo($parent, [string]$name, [int]$x, [int]$y, [int]$w) {
         $combo = New-Object Pubg.EditorComboBox
         $combo.DropDownStyle = 'DropDownList'; $combo.Location = "$x,$y"; $combo.Size = "$w,26"
-        $combo.BackColor = $btnBg; $combo.ForeColor = $fg; $combo.AccessibleName = $name
-        $combo.BorderColor = $line
+        $combo.BackColor = $palette.Button; $combo.ForeColor = $palette.Text; $combo.AccessibleName = $name
+        $combo.BorderColor = $palette.Border
         $parent.Controls.Add($combo)
         return $combo
     }
@@ -87,8 +83,8 @@ function Show-PresetEditor {
         $num.Location = "$x,$y"; $num.Size = "$w,26"; $num.AccessibleName = $name
         $num.Minimum = $min; $num.Maximum = $max; $num.DecimalPlaces = $decimals
         $num.Increment = if ($decimals) { 0.1 } else { 1 }
-        $num.TextAlign = 'Right'; $num.BackColor = $btnBg; $num.ForeColor = $fg
-        $num.BorderColor = $line
+        $num.TextAlign = 'Right'; $num.BackColor = $palette.Button; $num.ForeColor = $palette.Text
+        $num.BorderColor = $palette.Border
         $parent.Controls.Add($num)
         return $num
     }
@@ -96,7 +92,7 @@ function Show-PresetEditor {
     function Add-EditorCheck($parent, [string]$text, [int]$x, [int]$y, [int]$w) {
         $check = New-Object Pubg.EditorCheckBox
         $check.Location = "$x,$y"; $check.Size = "$w,25"; $check.Text = $text
-        $check.BorderColor = $activeBorder
+        $check.BorderColor = $palette.AccentBorder
         $parent.Controls.Add($check)
         return $check
     }
@@ -110,7 +106,7 @@ function Show-PresetEditor {
     }
 
     function Confirm-Editor([string]$message) {
-        return [Windows.Forms.MessageBox]::Show($dlg, $message, $dlg.Text, 'YesNo', 'Question', 'Button2') -eq 'Yes'
+        return (Show-PanelMessage $message -Confirm -Title $dlg.Text -Owner $dlg -DefaultNo) -eq 'Yes'
     }
 
     [void](Add-EditorLabel $dlg 'Start from' 14 12 82)
@@ -121,14 +117,14 @@ function Show-PresetEditor {
 
     $curve = New-Object Pubg.EqCurve
     $curve.Location = '14,47'; $curve.Size = '694,193'
-    $curve.BackColor = $actionBg; $curve.ForeColor = $dim; $curve.GridColor = $line
-    $curve.StartingColor = $dim; $curve.DraftColor = $activeFg
+    $curve.BackColor = $palette.Surface; $curve.ForeColor = $palette.MutedText; $curve.GridColor = $palette.Border
+    $curve.StartingColor = $palette.MutedText; $curve.DraftColor = $palette.AccentText
     $dlg.Controls.Add($curve)
 
     $tabs = New-Object Pubg.EditorTabs
     $tabs.Location = '14,251'; $tabs.Size = '694,254'
-    $tabs.BackColor = $bg; $tabs.ForeColor = $fg; $tabs.EdgeColor = $line
-    $tabs.IdleColor = $btnBg; $tabs.SelectedColor = $activeBg; $tabs.SelectedTextColor = $activeFg
+    $tabs.BackColor = $palette.Background; $tabs.ForeColor = $palette.Text; $tabs.EdgeColor = $palette.Border
+    $tabs.IdleColor = $palette.Button; $tabs.SelectedColor = $palette.Selected; $tabs.SelectedTextColor = $palette.AccentText
     $dlg.Controls.Add($tabs)
     $eq = $tabs.AddPage('EQ')
     $comp = $tabs.AddPage('Compressor')
@@ -140,12 +136,12 @@ function Show-PresetEditor {
     $bands.ReadOnly = $true; $bands.MultiSelect = $false; $bands.SelectionMode = 'FullRowSelect'
     $bands.RowHeadersVisible = $false; $bands.AutoSizeColumnsMode = 'Fill'
     $bands.AllowUserToAddRows = $false; $bands.AllowUserToDeleteRows = $false; $bands.AllowUserToResizeRows = $false
-    $bands.BackgroundColor = $actionBg; $bands.GridColor = $line; $bands.EnableHeadersVisualStyles = $false
-    $bands.ScrollThumbColor = $activeBorder
+    $bands.BackgroundColor = $palette.Surface; $bands.GridColor = $palette.Border; $bands.EnableHeadersVisualStyles = $false
+    $bands.ScrollThumbColor = $palette.AccentBorder
     $bands.BorderStyle = 'None'; $bands.ColumnHeadersBorderStyle = 'Single'; $bands.ShowCellToolTips = $false
-    $bands.DefaultCellStyle.BackColor = $actionBg; $bands.DefaultCellStyle.ForeColor = $fg
-    $bands.DefaultCellStyle.SelectionBackColor = $activeBg; $bands.DefaultCellStyle.SelectionForeColor = $activeFg
-    $bands.ColumnHeadersDefaultCellStyle.BackColor = $btnBg; $bands.ColumnHeadersDefaultCellStyle.ForeColor = $fg
+    $bands.DefaultCellStyle.BackColor = $palette.Surface; $bands.DefaultCellStyle.ForeColor = $palette.Text
+    $bands.DefaultCellStyle.SelectionBackColor = $palette.Selected; $bands.DefaultCellStyle.SelectionForeColor = $palette.AccentText
+    $bands.ColumnHeadersDefaultCellStyle.BackColor = $palette.Button; $bands.ColumnHeadersDefaultCellStyle.ForeColor = $palette.Text
     $columns = [ordered]@{ Type = 121; 'Hz' = 66; 'dB' = 55; 'Q' = 47; 'On' = 38; Edit = 64 }
     foreach ($name in $columns.Keys) {
         $col = [Windows.Forms.DataGridViewTextBoxColumn]::new()
@@ -165,7 +161,7 @@ function Show-PresetEditor {
     $bandGain = Add-EditorNumber $eq 'EQ gain (dB)' 550 75 119 -24 24 2
     [void](Add-EditorLabel $eq 'Q (width)' 425 111 118)
     $bandQ = Add-EditorNumber $eq 'EQ Q' 550 109 119 0.05 24 3
-    $bandOn = Add-EditorCheck $eq 'Band enabled' 425 143 145
+    $bandOn = Add-EditorCheck $eq 'Band enabled' 425 145 117
     $resetBand = New-EditorButton $eq 'Reset band' 550 144 119 27
     $baseBand = Add-EditorLabel $eq '' 425 181 246 34
 
@@ -215,7 +211,7 @@ function Show-PresetEditor {
     [void](Add-EditorLabel $dlg 'Preset name' 14 581 96)
     $nameBox = New-Object Windows.Forms.TextBox
     $nameBox.Location = '14,605'; $nameBox.Size = '258,25'; $nameBox.BorderStyle = 'FixedSingle'
-    $nameBox.MaxLength = 60; $nameBox.BackColor = $btnBg; $nameBox.ForeColor = $fg; $nameBox.AccessibleName = 'Preset name'
+    $nameBox.MaxLength = 60; $nameBox.BackColor = $palette.Button; $nameBox.ForeColor = $palette.Text; $nameBox.AccessibleName = 'Preset name'
     $dlg.Controls.Add($nameBox)
     $save = New-EditorButton $dlg 'Save' 282 597 77 31
     $saveCopy = New-EditorButton $dlg 'Save copy' 367 597 92 31
@@ -226,7 +222,7 @@ function Show-PresetEditor {
 
     function Show-EditorStatus([string]$text, [switch]$warning) {
         $status.Text = $text
-        $status.ForeColor = if ($warning) { $warnFg } else { $dim }
+        $status.ForeColor = if ($warning) { $palette.WarningText } else { $palette.MutedText }
         $editorTips.SetToolTip($status, $text)
     }
 
@@ -338,7 +334,7 @@ function Show-PresetEditor {
         $current = Convert-CompDisplay $field $state.Draft.Compressor[$key]
         $controls.Value.Enabled = $state.Draft.Compress
         $controls.Reset.Enabled = $state.Draft.Compress -and $state.Draft.Compressor[$key] -ne $state.Base.Compressor[$key]
-        $controls.Value.ForeColor = if ($controls.Reset.Enabled) { $activeFg } else { $fg }
+        $controls.Value.ForeColor = if ($controls.Reset.Enabled) { $palette.AccentText } else { $palette.Text }
         Set-EditorNumber $controls.Value $current
         $editorTips.SetToolTip($controls.Value, ('Starting value: {0:0.######}' -f $original))
     }
@@ -426,7 +422,7 @@ function Show-PresetEditor {
                 if ($applyNow -or (Get-Active).Id -eq $saved) { [void](Set-Preset $saved) }
             } catch {
                 $message = "The preset was saved. Activation failed.`r`n`r`n$($_.Exception.Message)"
-                [void][Windows.Forms.MessageBox]::Show($dlg, $message, 'Preset saved', 'OK', 'Warning')
+                [void](Show-PanelMessage $message -Title 'Preset saved' -Owner $dlg)
             }
             $dlg.Close()
         } catch { Show-EditorStatus $_.Exception.Message -Warning }
@@ -507,7 +503,7 @@ function Show-PresetEditor {
             $state.Draft.Compressor[$field.Key] = Convert-CompRaw $field $this.Value
             $reset = $compInputs[$field.Key].Reset
             $reset.Enabled = $state.Draft.Compressor[$field.Key] -ne $state.Base.Compressor[$field.Key]
-            $this.ForeColor = if ($reset.Enabled) { $activeFg } else { $fg }
+            $this.ForeColor = if ($reset.Enabled) { $palette.AccentText } else { $palette.Text }
             Update-EditorChanges
         })
         $compInputs[$field.Key].Reset.Add_Click({
