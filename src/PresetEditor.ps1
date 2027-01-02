@@ -446,12 +446,12 @@ function Show-PresetEditor {
     })
     $delete.Add_Click({
         $entry = $state.Entry
-        if ($entry.Custom -and (Confirm-Editor "Delete '$($entry.Title)'?")) {
+        if (-not $entry.Custom) { return }
+        # Stop first: the question depends on which preset the preview returns to.
+        try { Stop-EditorPreview } catch { Show-EditorStatus $_.Exception.Message -Warning; return }
+        if (Confirm-Editor (Get-DeletePresetQuestion $entry)) {
             try {
-                Stop-EditorPreview
-                if ((Get-Active).Id -eq $entry.Id) { [void](Set-Preset '0') }
-                [IO.File]::Delete((Join-Path $Dir $entry.File))
-                Update-PresetIndex
+                Remove-CustomPreset $entry
                 $state.Dirty = $false
                 $dlg.Close()
             } catch { Show-EditorStatus $_.Exception.Message -Warning }

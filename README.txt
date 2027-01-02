@@ -107,8 +107,12 @@ the starting preset and draft from 20 Hz to 20 kHz at a 48 kHz reference.
     return to your previous audio. Save & apply activates your saved preset.
   - Find saved presets under My presets and in the Blind test list. When a saved
     preset is active, the panel says "MY PRESET ACTIVE" and marks the dropdown
-    with a checkmark. Open a saved preset in Customize to edit, rename, copy, or
-    delete it. User presets survive launcher updates and repairs.
+    with a checkmark. Open a saved preset in Customize to edit, rename, or copy
+    it. User presets survive launcher updates and repairs.
+  - To delete a saved preset, select it under My presets and click the trash button
+    beside the list, or use Delete preset in Customize. The panel switches to Bypass
+    if that preset was active. The file goes to the Recycle Bin under its C*.txt
+    name. To undo, restore it there and reopen the panel.
 
 VOLUME SLIDER (v1.0.4 and later)
 --------------------------------

@@ -151,6 +151,33 @@ function Save-CustomPreset([string]$id, [string]$title, $settings) {
     return $id
 }
 
+# Move a custom preset to the Recycle Bin. Switch to Bypass first when it is active, so
+# config.txt never includes a missing file.
+function Remove-CustomPreset($entry) {
+    if ($entry.Id -notmatch $CustomPresetPattern) { throw 'Only custom presets can be deleted.' }
+    $path = Join-Path $Dir "$($entry.Id).txt"
+    $wasActive = (Get-Active).Id -eq $entry.Id
+    if ($wasActive) { [void](Set-Preset '0') }
+    try {
+        if ([IO.File]::Exists($path)) {
+            Add-Type -AssemblyName Microsoft.VisualBasic
+            [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($path, 'OnlyErrorDialogs', 'SendToRecycleBin', 'DoNothing')
+            # Windows shows its own error first, for example when another program has the file open.
+            if ([IO.File]::Exists($path)) { throw "'$($entry.Title)' was not deleted." }
+        }
+    } catch {
+        if ($wasActive -and [IO.File]::Exists($path)) { [void](Set-Preset $entry.Id) }
+        throw
+    }
+    Update-PresetIndex
+}
+
+function Get-DeletePresetQuestion($entry) {
+    $question = "Delete '$($entry.Title)'? The preset file goes to the Recycle Bin."
+    if ((Get-Active).Id -eq $entry.Id) { $question += "`r`n`r`nThis preset is active. The panel will switch to Bypass." }
+    return $question
+}
+
 function Get-PresetPreviewToken {
     $first = if ([IO.File]::Exists($ConfigTxt)) { Get-Content -LiteralPath $ConfigTxt -TotalCount 1 }
     if ($first -match '^# PUBG-Audio active: PREVIEW ([0-9a-f]{32})$') { return $Matches[1] }
